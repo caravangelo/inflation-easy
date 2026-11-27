@@ -19,16 +19,18 @@
 //
 // Stopping. A site is "active" until it crosses phiref; the test is selected
 // by monotonic_potential / antimonotonic_potential in parameters.h. Once a site
-// is inactive its phi and its counter are frozen; dphi/dN_loc is still updated
-// and remains in the RK45 error norm, but does not drive phi or its counter
-// while the site is inactive. Crossings are resolved to one step,
-// without interpolation. A constant-phi slice coincides with the
-// uniform-density slice only on an attractor (see the paper).
+// reaches the surface, its field, velocity and local expansion are frozen.
+// When a patch crosses the stopping surface, linear interpolation gives
+// the fraction of the step to add to its e-fold count.
+// A constant-phi slice coincides with the uniform-density slice only on an
+// attractor (see the paper).
 
 #include "main.h"
 #include "evolution_internal.h"
 
+#include <algorithm>
 #include <limits>
+#include <optional>
 
 #if perform_deltaN
 
@@ -101,35 +103,99 @@ bool deltaN_patch_is_active(double field_value) {
 
 namespace {
 
-// Leapfrog kick of dphi/dN_loc at every site (active or not).
-void apply_deltaN_leapfrog_kick(double step_size) {
-    DECLARE_INDICES
-#if parallel_calculation
-#pragma omp parallel for collapse(3)
+// An RK trial stage can sample beyond the potential table. If the patch
+// would already have stopped by the table boundary, evaluate V and V'
+// at the boundary for that stage. If the patch still needs to evolve
+// beyond the table, the potential lookup reports an out-of-range error.
+inline double trial_field(double field_value) {
+#if numerical_potential
+    const double edge = std::clamp(field_value, field_numerical.back(), field_numerical.front());
+    if (edge != field_value && !deltaN_patch_is_active(edge)) return edge;
 #endif
-    LOOP {
-        fd[idx(i,j,k)] += step_size
-            * (-(3.0 - 0.5 * pw2(fd[idx(i,j,k)]))
-            * (fd[idx(i,j,k)] + pot_ratio(i, j, k)));
-    }
+    return field_value;
 }
 
-// Leapfrog drift: phi and the e-fold counter advance only at active sites.
-void apply_deltaN_leapfrog_drift(double step_size) {
-    DECLARE_INDICES
-    t += step_size;
+// Starting from an active patch, find the stopping field between the two endpoints.
+inline std::optional<double> crossing_field(double start, double end) {
+#if monotonic_potential || antimonotonic_potential
+    // From outside the two signed boundaries, the near boundary has the sign
+    // of the starting field. From inside, the direction of motion selects it.
+    const double radius = std::abs(phiref);
+    const double boundary = std::copysign(radius, std::abs(start) > radius ? start : end - start);
+    if ((start < boundary && boundary <= end) || (end <= boundary && boundary < start))
+        return boundary;
+    return std::nullopt;
+#else
+    double active = start;
+    double stopped = trial_field(end);
+    if (deltaN_patch_is_active(stopped)) return std::nullopt;
+    for (int i = 0; i < 64; ++i) {
+        const double mid = active + 0.5 * (stopped - active);
+        if (mid == active || mid == stopped) break;
+        if (deltaN_patch_is_active(mid)) active = mid;
+        else stopped = mid;
+    }
+    return stopped;
+#endif
+}
 
+struct PatchStep {
+    double field;
+    double velocity;
+    double efolds;
+};
+
+// Interpolate the velocity and elapsed e-folds at the stopping field. For
+// leapfrog each call covers one drift; for RK it covers one accepted step.
+inline PatchStep truncate_at_surface(double field, double velocity, PatchStep end) {
+    const auto boundary = crossing_field(field, end.field);
+    if (!boundary) return end;
+    const double fraction = (*boundary - field) / (end.field - field);
+    return {*boundary, velocity + fraction * (end.velocity - velocity), fraction * end.efolds};
+}
+
+void commit_patch_step(size_t id, double next_field, double next_velocity, double step) {
+    const auto accepted = truncate_at_surface(
+        f[id], fd[id], {next_field, next_velocity, step});
+    f[id] = accepted.field;
+    fd[id] = accepted.velocity;
+    deltaN[id] += accepted.efolds;
+}
+
+// Drift-kick-drift from a synchronized state. Each patch can stop in either
+// drift, so its stored velocity must be synchronized at that fractional time.
+void leapfrog_step_deltaN(double step) {
+    DECLARE_INDICES
 #if parallel_calculation
 #pragma omp parallel for collapse(3)
 #endif
     LOOP {
-        if (deltaN_patch_is_active(f[idx(i,j,k)])) {
-            deltaN[idx(i,j,k)] += step_size;
-            f[idx(i,j,k)] += step_size * fd[idx(i,j,k)];
+        const size_t id = idx(i,j,k);
+        if (!deltaN_patch_is_active(f[id])) continue;
+        const double start = deltaN[id];
+        const double velocity = fd[id];
+        const double half = 0.5 * step;
+        commit_patch_step(id, f[id] + half * velocity, velocity, half);
+        const bool crossed = !deltaN_patch_is_active(f[id]);
+        const double kick = crossed ? deltaN[id] - start : step;
+        const double ratio = pot_ratio(i, j, k);
+        const auto acceleration = [ratio](double v) {
+            return -(3.0 - 0.5 * pw2(v)) * (v + ratio);
+        };
+        const double midpoint_velocity = velocity + 0.5 * kick * acceleration(velocity);
+        const double next_velocity = velocity + kick * acceleration(midpoint_velocity);
+        if (crossed) {
+            fd[id] = next_velocity;
+            continue;
+        }
+        commit_patch_step(id, f[id] + half * next_velocity, next_velocity, half);
+        if (!deltaN_patch_is_active(f[id])) {
+            const double fraction = (deltaN[id] - start) / step;
+            fd[id] = velocity + fraction * (next_velocity - velocity);
         }
     }
-
-    a += step_size * ad;
+    t += step;
+    a += step * ad;
 }
 
 } // namespace
@@ -157,10 +223,9 @@ struct DeltaNRKWorkspace {
     }
 };
 
-// RHS for one RK stage. Despite the historical "dt" names, slopes are with
-// respect to N_loc: dfdt = dphi/dN_loc and ddNdt = 1 at active sites, both 0
-// at inactive ones; dfddt is evaluated everywhere. Activity is tested at each
-// stage state.
+// All slopes are derivatives with respect to local e-fold time N_loc.
+// While a patch is active, dfdt = dphi/dN_loc and ddNdt = 1.
+// Once the patch reaches the final surface, all slopes are zero.
 void compute_deltaN_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
@@ -176,8 +241,14 @@ void compute_deltaN_rhs(
 #endif
     LOOP {
         const size_t id = idx(i, j, k);
-        const double field_here = f_state[id];
+        const double field_here = trial_field(f_state[id]);
         const double deriv_here = fd_state[id];
+        // Use the accepted starting state for activity throughout this trial.
+        // Intermediate RK stages are quadrature points, not crossing times.
+        if (!deltaN_patch_is_active(f[id])) {
+            dfdt[id] = dfddt[id] = ddNdt[id] = 0.0;
+            continue;
+        }
         double pot_here = 0.0;
         double pot_deriv_here = 0.0;
 #if numerical_potential
@@ -188,17 +259,9 @@ void compute_deltaN_rhs(
         evaluate_potential_from_value(field_here, 1, 1, nullptr, pot_here, pot_deriv_here);
 #endif
         const double pot_ratio_here = pot_deriv_here / pot_here;
-        const bool is_active = deltaN_patch_is_active_with_potential(field_here, pot_here);
-
         dfddt[id] = -(3.0 - 0.5 * pw2(deriv_here)) * (deriv_here + pot_ratio_here);
-
-        if (is_active) {
-            dfdt[id] = deriv_here;
-            ddNdt[id] = 1.0;
-        } else {
-            dfdt[id] = 0.0;
-            ddNdt[id] = 0.0;
-        }
+        dfdt[id] = deriv_here;
+        ddNdt[id] = 1.0;
     }
 
     dadt = ad;
@@ -260,17 +323,14 @@ void apply_deltaN_weighted_update(
     for (size_t id = 0; id < site_count; ++id) {
         double sum_f = 0.0;
         double sum_fd = 0.0;
-        double sum_dn = 0.0;
         for (int s = 0; s < StageCount; ++s) {
             const double bs = B[s];
             if (bs == 0.0) continue;
             sum_f += bs * workspace.kf[s][id];
             sum_fd += bs * workspace.kfd[s][id];
-            sum_dn += bs * workspace.kdn[s][id];
         }
-        f[id] += h * sum_f;
-        fd[id] += h * sum_fd;
-        deltaN[id] += h * sum_dn;
+        if (workspace.kdn[0][id] != 0.0)
+            commit_patch_step(id, f[id] + h * sum_f, fd[id] + h * sum_fd, h);
     }
     for (int s = 0; s < StageCount; ++s) {
         const double bs = B[s];
@@ -366,9 +426,10 @@ bool rk45_step_deltaN(
     factor = std::clamp(factor, 0.1, 5.0);
 
     if (err_norm <= 1.0) {
-        f.swap(workspace.ftmp);
-        fd.swap(workspace.fdtmp);
-        deltaN.swap(workspace.dntmp);
+        for (size_t id = 0; id < site_count; ++id) {
+            if (workspace.kdn[0][id] != 0.0)
+                commit_patch_step(id, workspace.ftmp[id], workspace.fdtmp[id], h);
+        }
         a = a5;
         t += h;
         h_next = clamp_rk45_step(h * factor, hmax);
@@ -437,14 +498,6 @@ void run_deltaN_loop(FILE* output_log) {
         return std::abs(dN) <= Nend - std::abs(Ne) + budget_tolerance;
     };
 
-    // The leapfrog starts with a half drift, undone at the end; skip it when
-    // the budget does not allow even one full step.
-    const bool deltaN_state_is_staggered =
-        deltaN_uses_staggered_derivatives() && fixed_step_fits_budget();
-    if (deltaN_state_is_staggered) {
-        apply_deltaN_leapfrog_drift(0.5 * dN);
-    }
-
     DeltaNRKWorkspace rk_workspace;
 
     const auto report_step = [&](int step_index) {
@@ -461,8 +514,7 @@ void run_deltaN_loop(FILE* output_log) {
     switch (deltaN_integrator) {
         case INTEGRATOR_LEAPFROG: {
             while (fixed_step_fits_budget()) {
-                apply_deltaN_leapfrog_kick(dN);
-                apply_deltaN_leapfrog_drift(dN);
+                leapfrog_step_deltaN(dN);
                 Ne += dN;
                 numsteps++;
                 report_step(numsteps);
@@ -516,9 +568,6 @@ void run_deltaN_loop(FILE* output_log) {
         }
     }
 
-    if (deltaN_state_is_staggered) {
-        apply_deltaN_leapfrog_drift(-0.5 * dN);
-    }
     saveN(output_log);
     fflush(output_log);
 }
