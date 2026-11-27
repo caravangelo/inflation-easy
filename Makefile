@@ -112,6 +112,7 @@ test-smoke: test-inputs
 	python3 tests/spectrum_zero_mode.py
 	python3 tests/potential_table_lookup.py
 	python3 tests/leapfrog_convergence.py
+	python3 tests/deltaN_crossings.py
 
 # Focused memory/undefined-behaviour checks for historically delicate outputs.
 test-sanitizers:

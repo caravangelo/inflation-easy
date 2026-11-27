@@ -383,9 +383,12 @@ bool rk45_step_deltaN(
     }
 
     double err_acc = 0.0;
-    std::size_t nvars = 3 * site_count + 1;
+    std::size_t nvars = 1; // The scale factor participates even when every patch is frozen.
 
     for (size_t id = 0; id < site_count; ++id) {
+        // Frozen patches have zero slopes in every stage. Count only patches
+        // active at the start of this trial in the RMS error per variable.
+        if (workspace.kdn[0][id] != 0.0) nvars += 3;
         double y5f = f[id];
         double y5fd = fd[id];
         double y5dn = deltaN[id];

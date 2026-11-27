@@ -90,6 +90,8 @@ The optional `initial_mass_squared` run-time value contributes directly to the i
 
 The deltaN loop treats lattice sites as independent homogeneous patches. The compile-time monotonicity switches select the stopping test; `phiref` defines the final constant-field surface. `dN` is signed: positive values integrate forward and negative values integrate backward, while `Nend` is always a nonnegative integration magnitude. Backward integration requires a manually supplied `phiref`, and its stopping comparison is reversed consistently for every integrator. A new stopping prescription must be implemented consistently in both the leapfrog and RK right-hand sides.
 
+For a smooth crossing with nonzero field velocity, linear interpolation within the crossing step gives a crossing-time error of order $h^2$, including with RK4 and RK45. Here $h$ is the magnitude of the accepted step in local e-folds. To check convergence of the crossing observable, reduce `abs(dN)` for fixed-step runs or reduce the maximum accepted step for RK45.
+
 ### Tensor storage and projection
 
 Tensor fields use six packed symmetric components in the order `[xx, yy, zz, xy, xz, yz]`. They are evolved without a transverse-traceless projection in real space; the projection is applied when spectra are constructed. Changes to component packing must update evolution, FFT buffers, and output contractions together.
