@@ -29,18 +29,20 @@ void run_inflation_loop(FILE* output_log) {
     // - performs periodic outputs/logging
     // - guarantees final saved state is synchronized for output
     int numsteps = 0;
+    double field_time_offset = 0.0;
 
     evolution::FieldRKWorkspace rk_workspace;
 
     const auto report_step = [&](int step_index) {
-        if (step_index % output_freq == 0 && a < af) {
-            save((step_index % output_infrequent_freq == 0) ? 1 : 0);
+        const double output_scale_factor = a - field_time_offset * ad;
+        if (step_index % output_freq == 0 && output_scale_factor < af) {
+            save((step_index % output_infrequent_freq == 0) ? 1 : 0, field_time_offset);
         }
         if (screen_updates && step_index % output_freq == 0) {
-            printf("scale factor a = %f\n", a);
+            printf("scale factor a = %f\n", output_scale_factor);
             printf("numsteps %i\n\n", step_index);
         }
-        fprintf(output_log, "scale factor a = %f\n", a);
+        fprintf(output_log, "scale factor a = %f\n", output_scale_factor);
         fprintf(output_log, "numsteps %i\n\n", step_index);
         if (step_index % output_freq == 0) {
             fflush(output_log);
@@ -52,20 +54,21 @@ void run_inflation_loop(FILE* output_log) {
             // Initial half drift puts the fields half a step ahead of the
             // velocities (a = 1 here, so dt*a^(s-1) = dt).
             apply_leapfrog_drift(0.5 * dt);
-            double previous_step = dt;
+            field_time_offset = 0.5 * dt;
 
-            while (a <= af) {
+            while (astep <= af) {
                 const double code_time_step = inflation_code_time_step(astep);
                 // The step changes with a: shift the fields so that they stay
                 // half of the current step ahead of the velocities.
-                apply_leapfrog_drift(0.5 * (code_time_step - previous_step));
-                previous_step = code_time_step;
+                if (0.5 * code_time_step != field_time_offset)
+                    apply_leapfrog_drift(0.5 * code_time_step - field_time_offset);
+                field_time_offset = 0.5 * code_time_step;
                 evolution::apply_inflation_leapfrog_kick(code_time_step);
                 apply_leapfrog_drift(code_time_step);
 
                 numsteps++;
                 report_step(numsteps);
-                astep = a;
+                astep = a - field_time_offset * ad;
             }
             break;
         }
@@ -126,11 +129,11 @@ void run_inflation_loop(FILE* output_log) {
 
     printf("Saving final inflaton data\n");
     fflush(output_log);
-    save(1);
+    save(1, field_time_offset);
     if (inflation_uses_staggered_derivatives()) {
         // Align fields with velocities for save_last() and the following stage.
         // This final half drift is not undone; ordinary save() restores staggering.
-        apply_leapfrog_drift(-0.5 * inflation_code_time_step(astep));
+        apply_leapfrog_drift(-field_time_offset);
     }
     save_last();
 }
