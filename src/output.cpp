@@ -1548,23 +1548,25 @@ void saveN([[maybe_unused]] FILE* output_log)
         }
     }
 
+    // One byte per site in idx(i,j,k) order; usable even when no PDF exists.
+    FILE* mask = open_output_or_die("results/deltaN_completed.bin", "wb");
+    const auto written = std::fwrite(completed.data(), 1, completed.size(), mask);
+    const int close_status = std::fclose(mask);
+    if (written != completed.size() || close_status != 0) {
+        std::fprintf(stderr, "Failed to write results/deltaN_completed.bin.\n");
+        std::exit(1);
+    }
+    std::fprintf(output_log, "deltaN completion: %zu/%zu phiref=%.17g Ne=%.17g\n",
+                 completed_count, completed.size(), phiref, Ne);
+    std::fflush(output_log);
     if (completed_count == 0) {
         std::fprintf(stderr,
-            "No deltaN patch reached the selected hypersurface within Nend=%g.\n",
+            "No deltaN patch reached the selected hypersurface within Nend=%g; conditional PDF undefined.\n",
             Nend);
         std::exit(1);
     }
     Nmean /= static_cast<double>(completed_count);
 
-#if post_inflation
-    if (completed_count != deltaN.size()) {
-        std::fprintf(stderr,
-            "The post-inflationary stage requires every deltaN patch to reach the selected hypersurface "
-            "(%zu of %zu completed). Increase Nend.\n",
-            completed_count, deltaN.size());
-        std::exit(1);
-    }
-#else
     if (completed_count != deltaN.size()) {
         std::fprintf(stderr,
             "Warning: %zu of %zu deltaN patches did not reach the selected hypersurface; "
@@ -1576,7 +1578,6 @@ void saveN([[maybe_unused]] FILE* output_log)
             deltaN.size() - completed_count, deltaN.size());
         std::fflush(output_log);
     }
-#endif
 
     for (std::size_t id = 0; id < deltaN.size(); ++id) {
         deltaN[id] = completed[id] ? deltaN[id] - Nmean : 0.0;
@@ -1589,6 +1590,15 @@ void saveN([[maybe_unused]] FILE* output_log)
 
     if (output_spectra)
     spectraN();
+
+#if post_inflation
+    if (completed_count != deltaN.size()) {
+        std::fprintf(stderr, "The post-inflationary stage requires every deltaN patch to reach "
+                     "the selected hypersurface (%zu of %zu completed). Increase Nend.\n",
+                     completed_count, deltaN.size());
+        std::exit(1);
+    }
+#endif
 
 }
 #else

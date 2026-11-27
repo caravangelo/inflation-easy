@@ -325,7 +325,7 @@ def expected_outputs(build_cfg: BuildConfig, run_cfg: RunConfig) -> set[str]:
 
     if build_cfg.delta_n:
         # deltaN histograms are part of the final deltaN product in the current interface.
-        expected.update({"histogramN.dat", "histogramtimesN.dat"})
+        expected.update({"histogramN.dat", "histogramtimesN.dat", "deltaN_completed.bin"})
         if run_cfg.output_spectra:
             expected.add("spectraN.dat")
         if run_cfg.output_box2d:
@@ -675,6 +675,13 @@ def validate_outputs(work: Path, build_cfg: BuildConfig, run_cfg: RunConfig) -> 
         if relative in {"info.dat", "output.txt"}:
             if (results / relative).stat().st_size == 0:
                 raise AssertionError(f"Empty text output: {relative}")
+            continue
+        if relative == "deltaN_completed.bin":
+            mask = (results / relative).read_bytes()
+            if len(mask) != build_cfg.n ** 3 or set(mask) - {0, 1}:
+                raise AssertionError("Invalid deltaN completion mask")
+            if run_cfg.expect_incomplete_delta_n != (0 in mask):
+                raise AssertionError("Unexpected deltaN completion fraction")
             continue
         numeric_rows(results / relative)
 
