@@ -1209,7 +1209,8 @@ void box2dN()
     fflush(snapshots_2d_deltaN_);
 }
 
-// Write a normalized one-point histogram of completed deltaN patches.
+// Write the one-point histogram of completed deltaN patches. Each value is the
+// fraction of completed patches in the bin (a conditional probability).
 void histogramsN(const std::vector<unsigned char>& completed)
 {
     static FILE *histogramN_, *histogramtimesN_;
@@ -1270,7 +1271,9 @@ void histogramsN(const std::vector<unsigned char>& completed)
     fprintf(histogramN_, "\n");
     fflush(histogramN_);
 
-    fprintf(histogramtimesN_, " %e %e\n", bmin, df);
+    // The probabilities are conditional on completion; the last two columns
+    // give the completed and total patch counts for renormalization.
+    fprintf(histogramtimesN_, " %e %e %zu %zu\n", bmin, df, numpts, completed.size());
     fflush(histogramtimesN_);
 }
 
@@ -1433,6 +1436,9 @@ void output_parameters()
 #if post_inflation
         fprintf(info_, "post_inflation_integrator=%s\n", post_inflation_integrator_name());
 #endif
+#if post_inflation && perform_deltaN
+        fprintf(info_, "incomplete_deltaN_policy=%s\n", incomplete_deltaN_policy_name());
+#endif
         if (integrator == INTEGRATOR_RK45
 #if perform_deltaN
             || deltaN_integrator == INTEGRATOR_RK45
@@ -1529,6 +1535,45 @@ void save_last()
 }
 
 #if perform_deltaN
+#if post_inflation
+// Radiation needs zeta at every site. With incomplete patches the default is to
+// stop; the opt-in policies fill those sites and flag every later product.
+static void prepare_incomplete_patches_for_radiation(
+    const std::vector<unsigned char>& completed, const std::vector<double>& incomplete_zeta,
+    std::size_t incomplete, FILE* output_log)
+{
+    const std::size_t total = completed.size();
+    if (incomplete_deltaN_policy == INCOMPLETE_DELTAN_STOP) {
+        std::fprintf(stderr,
+            "The post-inflationary stage requires every deltaN patch to reach the selected "
+            "hypersurface (%zu of %zu completed). Increase Nend if these patches are still "
+            "evolving, or see incomplete_deltaN_policy in docs/deltaN.md.\n",
+            total - incomplete, total);
+        std::exit(1);
+    }
+    if (incomplete_deltaN_policy == INCOMPLETE_DELTAN_LOWER_BOUND) {
+        std::size_t next = 0;
+        for (std::size_t id = 0; id < total; ++id) {
+            if (!completed[id]) deltaN[id] = incomplete_zeta[next++];
+        }
+    }
+
+    char message[512];
+    std::snprintf(message, sizeof(message),
+        "WARNING: radiation proceeds with %zu of %zu deltaN patches that did not reach the "
+        "selected hypersurface (incomplete_deltaN_policy=%s). zeta is undefined there, and "
+        "post-inflation results near those patches are not physical. "
+        "See results/deltaN_completed.bin.\n",
+        incomplete, total, incomplete_deltaN_policy_name());
+    std::fputs(message, stderr);
+    std::fputs(message, output_log);
+    std::fflush(output_log);
+    FILE* flag = open_output_or_die("results/post_inflation/WARNING_incomplete_deltaN.txt", "w");
+    std::fputs(message, flag);
+    std::fclose(flag);
+}
+#endif
+
 // Mean-subtract and mask incomplete patches before writing final deltaN products.
 void saveN(FILE* output_log)
 {
@@ -1547,6 +1592,8 @@ void saveN(FILE* output_log)
             Nmean += deltaN[id];
         }
     }
+    const std::size_t total = deltaN.size();
+    const std::size_t incomplete = total - completed_count;
 
     // One byte per site in idx(i,j,k) order; usable even when no PDF exists.
     FILE* mask = open_output_or_die("results/deltaN_completed.bin", "wb");
@@ -1556,8 +1603,18 @@ void saveN(FILE* output_log)
         std::fprintf(stderr, "Failed to write results/deltaN_completed.bin.\n");
         std::exit(1);
     }
+    // Final state of each incomplete patch: site index, e-folds reached, phi
+    // and dphi/dN. This separates slow patches from trapped ones.
+    if (incomplete > 0) {
+        FILE* state = open_output_or_die("results/deltaN_incomplete.dat", "w");
+        for (std::size_t id = 0; id < total; ++id) {
+            if (!completed[id])
+                std::fprintf(state, "%zu %.17g %.17g %.17g\n", id, deltaN[id], f[id], fd[id]);
+        }
+        std::fclose(state);
+    }
     std::fprintf(output_log, "deltaN completion: %zu/%zu incomplete=%zu phiref=%.17g Ne=%.17g\n",
-                 completed_count, completed.size(), completed.size() - completed_count, phiref, Ne);
+                 completed_count, total, incomplete, phiref, Ne);
     std::fflush(output_log);
     if (completed_count == 0) {
         std::fprintf(stderr,
@@ -1566,20 +1623,26 @@ void saveN(FILE* output_log)
         std::exit(1);
     }
     Nmean /= static_cast<double>(completed_count);
+    std::fprintf(output_log, "deltaN mean over completed patches: %.17g\n", Nmean);
 
-    if (completed_count != deltaN.size()) {
-        std::fprintf(stderr,
+    if (incomplete > 0) {
+        constexpr char format[] =
             "Warning: %zu of %zu deltaN patches did not reach the selected hypersurface; "
-            "they are excluded from the histogram and masked in spatial outputs.\n",
-            deltaN.size() - completed_count, deltaN.size());
-        std::fprintf(output_log,
-            "Warning: %zu of %zu deltaN patches did not reach the selected hypersurface; "
-            "they are excluded from the histogram and masked in spatial outputs.\n",
-            deltaN.size() - completed_count, deltaN.size());
+            "they are excluded from the histogram and set to zeta=0 in spatial and spectral outputs.\n";
+        std::fprintf(stderr, format, incomplete, total);
+        std::fprintf(output_log, format, incomplete, total);
         std::fflush(output_log);
     }
 
-    for (std::size_t id = 0; id < deltaN.size(); ++id) {
+#if post_inflation
+    std::vector<double> incomplete_zeta;
+    const bool keep_fill = incomplete_deltaN_policy == INCOMPLETE_DELTAN_LOWER_BOUND;
+    if (keep_fill) incomplete_zeta.reserve(incomplete);
+#endif
+    for (std::size_t id = 0; id < total; ++id) {
+#if post_inflation
+        if (keep_fill && !completed[id]) incomplete_zeta.push_back(deltaN[id] - Nmean);
+#endif
         deltaN[id] = completed[id] ? deltaN[id] - Nmean : 0.0;
     }
 
@@ -1592,14 +1655,9 @@ void saveN(FILE* output_log)
     spectraN();
 
 #if post_inflation
-    if (completed_count != deltaN.size()) {
-        std::fprintf(stderr, "The post-inflationary stage requires every deltaN patch to reach "
-                     "the selected hypersurface (%zu of %zu completed). Increase Nend.\n",
-                     completed_count, deltaN.size());
-        std::exit(1);
-    }
+    if (incomplete > 0)
+        prepare_incomplete_patches_for_radiation(completed, incomplete_zeta, incomplete, output_log);
 #endif
-
 }
 #else
 // No-op implementation keeps the common output interface linkable when deltaN is disabled.

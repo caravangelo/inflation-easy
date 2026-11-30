@@ -89,6 +89,9 @@ int deltaN_integrator = INTEGRATOR_LEAPFROG;
 #if post_inflation
 int post_inflation_integrator = INTEGRATOR_LEAPFROG;
 #endif
+#if post_inflation && perform_deltaN
+int incomplete_deltaN_policy = INCOMPLETE_DELTAN_STOP;
+#endif
 double rk45_abs_tol = 1e-8;
 double rk45_rel_tol = 1e-6;
 double rk45_min_dt = -1.0;
@@ -457,6 +460,14 @@ void load_runtime_parameters(const char* filename) {
         else if (key == "dt_post_inflation" && parse_double(val, dval)) dt_post_inflation = dval;
         else if (key == "af_post_inflation" && parse_double(val, dval)) { af_post_inflation = dval; af_post_overridden = true; }
 #endif
+#if post_inflation && perform_deltaN
+        else if (key == "incomplete_deltaN_policy") {
+            if (val == "stop") incomplete_deltaN_policy = INCOMPLETE_DELTAN_STOP;
+            else if (val == "zero") incomplete_deltaN_policy = INCOMPLETE_DELTAN_ZERO;
+            else if (val == "lower_bound") incomplete_deltaN_policy = INCOMPLETE_DELTAN_LOWER_BOUND;
+            else invalid_runtime_configuration("incomplete_deltaN_policy must be stop, zero or lower_bound.");
+        }
+#endif
         else if (key == "high_cutoff_index" && parse_double(val, dval)) high_cutoff_index = dval;
         else if (key == "low_cutoff_index" && parse_double(val, dval)) low_cutoff_index = dval;
         else if (key == "forcing_cutoff" && parse_int(val, ival)) forcing_cutoff = (ival != 0);
@@ -479,13 +490,15 @@ void load_runtime_parameters(const char* filename) {
 #if !perform_deltaN
         else if (key == "dN" || key == "Nend" || key == "use_phiref_manual"
               || key == "phiref_manual_value" || key == "output_LOG"
-              || key == "eta_log" || key == "deltaN_integrator") {
+              || key == "eta_log" || key == "deltaN_integrator"
+              || key == "incomplete_deltaN_policy") {
             ignored_deltaN_runtime_keys = true;
         }
 #endif
 #if !post_inflation
         else if (key == "horizon_factor" || key == "omega" || key == "dt_post_inflation"
-              || key == "af_post_inflation" || key == "post_inflation_integrator") {
+              || key == "af_post_inflation" || key == "post_inflation_integrator"
+              || key == "incomplete_deltaN_policy") {
             ignored_post_inflation_runtime_keys = true;
         }
 #endif
@@ -542,6 +555,17 @@ const char* deltaN_integrator_name() {
         case INTEGRATOR_RK4: return "rk4";
         case INTEGRATOR_RK45: return "rk45";
         default: return "unknown";
+    }
+}
+#endif
+
+#if post_inflation && perform_deltaN
+// Stable text representation of the incomplete-patch policy.
+const char* incomplete_deltaN_policy_name() {
+    switch (incomplete_deltaN_policy) {
+        case INCOMPLETE_DELTAN_ZERO: return "zero";
+        case INCOMPLETE_DELTAN_LOWER_BOUND: return "lower_bound";
+        default: return "stop";
     }
 }
 #endif

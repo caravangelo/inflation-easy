@@ -326,6 +326,8 @@ def expected_outputs(build_cfg: BuildConfig, run_cfg: RunConfig) -> set[str]:
     if build_cfg.delta_n:
         # deltaN histograms are part of the final deltaN product in the current interface.
         expected.update({"histogramN.dat", "histogramtimesN.dat", "deltaN_completed.bin"})
+        if run_cfg.expect_incomplete_delta_n:
+            expected.add("deltaN_incomplete.dat")
         if run_cfg.output_spectra:
             expected.add("spectraN.dat")
         if run_cfg.output_box2d:
@@ -415,8 +417,11 @@ def validate_degenerate_delta_n_histogram(results: Path, nbins: int) -> None:
         )
 
     metadata = numeric_rows(results / "histogramtimesN.dat")
-    if len(metadata) != 1 or len(metadata[0]) != 4:
+    if len(metadata) != 1 or len(metadata[0]) != 6:
         raise AssertionError("Degenerate deltaN histogram metadata has an unexpected shape")
+    completed, total = metadata[0][4], metadata[0][5]
+    if not (0 < completed <= total):
+        raise AssertionError(f"Invalid deltaN histogram counts: {completed} of {total}")
     bmin, width = metadata[0][2], metadata[0][3]
     if not math.isclose(bmin, 0.0, abs_tol=1e-15) or not (width > 0.0):
         raise AssertionError(
@@ -848,6 +853,9 @@ def check_delta_n_completion_guard(work: Path, cfg: BuildConfig) -> None:
         count = sum(expected)
         if (results / "deltaN_completed.bin").read_bytes() != expected:
             raise AssertionError(f"{case}: deltaN mask disagrees with the final inflation box")
+        listed = [int(row[0]) for row in numeric_rows(results / "deltaN_incomplete.dat")]
+        if listed != [site for site, done in enumerate(expected) if not done]:
+            raise AssertionError(f"{case}: deltaN_incomplete.dat does not list the incomplete sites")
         total = cfg.n**3
         summary = f"deltaN completion: {count}/{total} incomplete={total-count} "
         if summary not in (results / "output.txt").read_text():
@@ -855,12 +863,71 @@ def check_delta_n_completion_guard(work: Path, cfg: BuildConfig) -> None:
         if proc.returncode != 1 or any((results / "post_inflation").iterdir()):
             raise AssertionError(f"{case}: expected a stop before radiation output")
         if case == "partial":
-            if not 0 < count < total or "requires every deltaN patch" not in proc.stdout:
+            if (not 0 < count < total or "requires every deltaN patch" not in proc.stdout
+                    or "incomplete_deltaN_policy" not in proc.stdout):
                 raise AssertionError("Expected partial completion and the radiation guard")
             validate_degenerate_delta_n_histogram(results, int(values["nbins"]))
         elif count or "conditional PDF undefined" not in proc.stdout or (results / "histogramN.dat").exists():
             raise AssertionError("Expected zero completions and an undefined conditional PDF")
         print(f"PASS deltaN radiation guard: {count}/{total} completed")
+
+
+def check_incomplete_delta_n_policies(work: Path, cfg: BuildConfig, post_only_binary: Path) -> None:
+    """Continue into radiation with incomplete patches under each opt-in policy."""
+    c = 3.0 * (1.0 + 1.0 / 3.0) / (5.0 + 3.0 * (1.0 / 3.0))  # Phi/zeta for w = 1/3
+    initial_variance = {}
+    for policy in ("zero", "lower_bound"):
+        results = work / "results"
+        if results.exists():
+            shutil.rmtree(results)
+        run = RunConfig(f"policy-{policy}", delta_n_step=0.00001, delta_n_end=0.0001)
+        values = runtime_values(cfg, run)
+        values["incomplete_deltaN_policy"] = policy
+        write_params(work / "params.txt", values)
+        proc = command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT,
+                       env={**os.environ, "OMP_NUM_THREADS": "2"})
+        flag = results / "post_inflation" / "WARNING_incomplete_deltaN.txt"
+        if "radiation proceeds" not in proc.stdout or not flag.exists():
+            raise AssertionError(f"{policy}: missing warning for incomplete deltaN patches")
+        log = (results / "output.txt").read_text()
+        if f"incomplete_deltaN_policy={policy}" not in log:
+            raise AssertionError(f"{policy}: warning not recorded in output.txt")
+        if f"incomplete_deltaN_policy={policy}" not in (results / "info.dat").read_text():
+            raise AssertionError(f"{policy}: policy not recorded in info.dat")
+        mean_n = float(re.search(r"deltaN mean over completed patches: (\S+)", log).group(1))
+        reached = [row[1] for row in numeric_rows(results / "deltaN_incomplete.dat")]
+        # Radiation subtracts the whole-grid mean. Its initial minimum keeps
+        # the sign of the fill, which the variance comparison below cannot see.
+        completed_min = numeric_rows(results / "histogramtimesN.dat")[0][2]
+        fill = [n - mean_n if policy == "lower_bound" else 0.0 for n in reached]
+        expected_min = c * (min(completed_min, min(fill)) - sum(fill) / cfg.n**3)
+        observed_min = numeric_rows(results / "post_inflation" / "histogramtimes.dat")[0][2]
+        if not math.isclose(observed_min, expected_min, rel_tol=3e-6, abs_tol=1e-14):
+            raise AssertionError(f"{policy}: initial Phi minimum {observed_min}, expected {expected_min}")
+        initial_variance[policy] = numeric_rows(results / "post_inflation" / "variance.dat")[0][2]
+        if policy == "zero":
+            # Reuse the partial run's results with radiation enabled and deltaN compiled out.
+            command([str(post_only_binary.resolve())], cwd=work, timeout=RUN_TIMEOUT,
+                    env={**os.environ, "OMP_NUM_THREADS": "2"})
+            if flag.exists():
+                raise AssertionError("Radiation without deltaN retained the previous run's warning")
+    # Both runs share the completed patches. Filling the incomplete ones with
+    # b = N_reached - <N> raises Var(zeta) by Var over the grid of that fill.
+    total = cfg.n ** 3
+    fill = [n - mean_n for n in reached]
+    added = sum(b * b for b in fill) / total - (sum(fill) / total) ** 2
+    observed = (initial_variance["lower_bound"] - initial_variance["zero"]) / c**2
+    if not 0 < len(fill) < total or not math.isclose(observed, added, rel_tol=1e-4):
+        raise AssertionError(f"lower_bound fill mismatch: observed {observed}, expected {added}")
+    # Reuse the output directory of the partial lower_bound run.
+    write_params(work / "params.txt", runtime_values(cfg, RunConfig("fully-complete")))
+    command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT,
+            env={**os.environ, "OMP_NUM_THREADS": "2"})
+    if (results / "deltaN_completed.bin").read_bytes() != bytes([1]) * total:
+        raise AssertionError("Expected every patch to complete on rerun")
+    if flag.exists() or (results / "deltaN_incomplete.dat").exists():
+        raise AssertionError("Incomplete-patch diagnostics survived a fully completed rerun")
+    print(f"PASS deltaN incomplete policies: {len(fill)}/{total} patches filled")
 
 
 def check_inflation_stopping(work: Path, cfg: BuildConfig) -> None:
@@ -1176,6 +1243,9 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
 
     scalar_work = matrix.ensure(scalar)
     check_delta_n_completion_guard(matrix.ensure(full), full)
+    check_incomplete_delta_n_policies(matrix.ensure(full), full, matrix.ensure(post_no_dn) / "inflation_easy")
+    invalid_runtime_case(matrix.ensure(full), full, RunConfig("invalid-policy"),
+                         "incomplete_deltaN_policy", "ignore")
     check_inflation_stopping(scalar_work, scalar)
     matrix.run_count += 1
     for key in ("output_freq", "output_infrequent_freq", "nbins"):

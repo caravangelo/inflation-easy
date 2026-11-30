@@ -177,6 +177,17 @@ extern double dt_post_inflation;
 extern double af_post_inflation;
 #endif
 
+#if post_inflation && perform_deltaN
+// Advanced: zeta used by the radiation stage on deltaN patches that did not
+// reach phiref within Nend (see docs/deltaN.md).
+enum IncompleteDeltaNPolicy {
+    INCOMPLETE_DELTAN_STOP = 0,        // default: write diagnostics and stop
+    INCOMPLETE_DELTAN_ZERO = 1,        // zeta = 0 (the conditional mean)
+    INCOMPLETE_DELTAN_LOWER_BOUND = 2  // N reached - <N>_completed (upper bound for dN < 0)
+};
+extern int incomplete_deltaN_policy;
+#endif
+
 // Optional Fourier-space cutoff controls.
 extern double high_cutoff_index;
 extern double low_cutoff_index;

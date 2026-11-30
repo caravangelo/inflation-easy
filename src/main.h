@@ -196,6 +196,10 @@ const char* integrator_name();
 #if post_inflation
 /// Return the configured post-inflation integrator name.
 const char* post_inflation_integrator_name();
+#if perform_deltaN
+/// Return the configured policy for deltaN patches that did not complete.
+const char* incomplete_deltaN_policy_name();
+#endif
 #endif
 #if perform_deltaN
 /// Return the configured deltaN integrator name.
