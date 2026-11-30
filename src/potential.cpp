@@ -45,7 +45,8 @@ int find_bracketing_index(double field_value, int start_index) {
     while (l > 1 && field_numerical[l - 1] < field_value) --l;
 
     if (l <= 0 || l >= n) {
-        std::fprintf(stderr, "Interpolation index out of bounds for field value %.17g.\n", field_value);
+        std::fprintf(stderr,
+            "Interpolation index out of bounds for field value %.17g.\n", field_value);
         std::exit(1);
     }
 

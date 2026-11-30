@@ -12,6 +12,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Check C++ style
+        run: make check-style
+
       - name: Build
         run: make -j2
 

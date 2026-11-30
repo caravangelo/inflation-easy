@@ -102,7 +102,11 @@ test-spatial:
 	done
 
 # Fast checks suitable for every push and pull request.
-test: test-spatial test-smoke
+.PHONY: check-style
+check-style:
+	python3 tests/check_cpp_style.py
+
+test: check-style test-spatial test-smoke
 
 test-inputs:
 	python3 tests/input_table_consistency.py --inputs inputs

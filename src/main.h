@@ -168,7 +168,8 @@ double potential_derivative(int i, int j, int k);
 /// Evaluate the configured potential derivative without lattice-index bookkeeping.
 double potential_derivative_from_value(double field_value);
 /// Evaluate the potential and derivative together, optionally updating an interpolation hint.
-void evaluate_potential_from_value(double field_value, int hint, int lookback, int* next_hint, double& pot, double& pot_deriv);
+void evaluate_potential_from_value(
+    double field_value, int hint, int lookback, int* next_hint, double& pot, double& pot_deriv);
 /// Return V'/V at a lattice site for the separate-universe equations.
 double pot_ratio(int i, int j, int k);
 /// Return V'/V at an arbitrary field value.
@@ -177,7 +178,8 @@ double pot_ratio_from_value(double field_value);
 // Output routines.
 /// Write the resolved run configuration to the metadata output.
 void output_parameters();
-/// Write inflationary outputs; expensive products are controlled by the argument and run-time flags.
+/// Write inflationary outputs; expensive products are controlled by the argument and run-time
+/// flags.
 void save(int force, double field_time_offset = 0.0);
 /// Write outputs that are required only at the end of inflation.
 void save_last();

@@ -132,7 +132,8 @@ inline T sample_axis(int dim, int i, int j, int k, int offset, const std::vector
 
 // Centered first derivative with the same formal accuracy as the Laplacian.
 template <typename T>
-inline T first_derivative(int dim, int i, int j, int k, const std::vector<T>& field, double spacing) {
+inline T first_derivative(int dim, int i, int j, int k,
+                          const std::vector<T>& field, double spacing) {
     if constexpr (order == 2) {
         const T half_over_spacing = T(0.5 / spacing);
         if (dim == 0) {

@@ -241,7 +241,8 @@ void validate_runtime_parameters() {
     if (integrator == INTEGRATOR_LEAPFROG
         && std::abs(rescale_s + 1.0) <= singularity_tolerance) {
         invalid_runtime_configuration(
-            "rescale_s is too close to -1 for the leapfrog scale-factor update; use RK4/RK45 or another rescaling.");
+            "rescale_s is too close to -1 for the leapfrog scale-factor update; use RK4/RK45 or "
+            "another rescaling.");
     }
     require_positive("V0", V0);
     require_positive("rescale_B", rescale_B);
@@ -301,14 +302,16 @@ void validate_runtime_parameters() {
 #if perform_deltaN
     require_finite("dN", dN);
     if (dN == 0.0) {
-        invalid_runtime_configuration("dN must be nonzero; use its sign to select the integration direction.");
+        invalid_runtime_configuration(
+            "dN must be nonzero; use its sign to select the integration direction.");
     }
     require_finite("Nend", Nend);
     if (Nend < 0.0) {
         invalid_runtime_configuration("Nend is a nonnegative integration magnitude.");
     }
     if (dN < 0.0 && !use_phiref_manual) {
-        invalid_runtime_configuration("backward deltaN evolution (dN < 0) requires use_phiref_manual = 1.");
+        invalid_runtime_configuration(
+            "backward deltaN evolution (dN < 0) requires use_phiref_manual = 1.");
     }
     if (use_phiref_manual) {
         require_finite("phiref_manual_value", phiref_manual_value);
@@ -326,10 +329,12 @@ void validate_runtime_parameters() {
     const double five_plus_three_omega = 5.0 + 3.0 * omega;
     const double denominator_tolerance = 16.0 * std::numeric_limits<double>::epsilon();
     if (std::abs(one_plus_omega) <= denominator_tolerance) {
-        invalid_runtime_configuration("omega is too close to -1, where the post-inflation equations are singular.");
+        invalid_runtime_configuration(
+            "omega is too close to -1, where the post-inflation equations are singular.");
     }
     if (std::abs(five_plus_three_omega) <= denominator_tolerance) {
-        invalid_runtime_configuration("omega is too close to -5/3, where the zeta-to-Phi map is singular.");
+        invalid_runtime_configuration(
+            "omega is too close to -5/3, where the zeta-to-Phi map is singular.");
     }
     const double Phi_from_zeta = 3.0 * one_plus_omega / five_plus_three_omega;
     if (!std::isfinite(Phi_from_zeta)) {
@@ -338,7 +343,8 @@ void validate_runtime_parameters() {
     require_positive("dt_post_inflation", dt_post_inflation);
     require_finite("af_post_inflation", af_post_inflation);
     if (af_post_inflation < 1.0) {
-        invalid_runtime_configuration("af_post_inflation must be at least 1, the post-inflation initial scale factor.");
+        invalid_runtime_configuration(
+            "af_post_inflation must be at least 1, the post-inflation initial scale factor.");
     }
 #endif
 }
@@ -384,7 +390,8 @@ void load_runtime_parameters(const char* filename) {
 
         const auto eq = line.find('=');
         if (eq == std::string::npos) {
-            std::fprintf(stderr, "Ignoring malformed line %d in %s: %s\n", lineno, filename, line.c_str());
+            std::fprintf(stderr,
+                "Ignoring malformed line %d in %s: %s\n", lineno, filename, line.c_str());
             continue;
         }
 
@@ -398,7 +405,10 @@ void load_runtime_parameters(const char* filename) {
         else if (key == "rescale_s" && parse_double(val, dval)) rescale_s = dval;
         else if (key == "af" && parse_double(val, dval)) { af = dval; af_overridden = true; }
         else if (key == "V0" && parse_double(val, dval)) V0 = dval;
-        else if (key == "rescale_B" && parse_double(val, dval)) { rescale_B = dval; rescale_B_overridden = true; }
+        else if (key == "rescale_B" && parse_double(val, dval)) {
+            rescale_B = dval;
+            rescale_B_overridden = true;
+        }
 #if !numerical_potential
         else if (key == "ns" && parse_double(val, dval)) ns = dval;
 #endif
@@ -418,7 +428,9 @@ void load_runtime_parameters(const char* filename) {
             if (parse_integrator(val, parsed_integrator)) {
                 integrator = parsed_integrator;
             } else {
-                std::fprintf(stderr, "Ignoring invalid inflation_integrator '%s' on line %d.\n", val.c_str(), lineno);
+                std::fprintf(stderr,
+                    "Ignoring invalid inflation_integrator '%s' on line %d.\n",
+                    val.c_str(), lineno);
             }
         }
 #if perform_deltaN
@@ -427,7 +439,8 @@ void load_runtime_parameters(const char* filename) {
             if (parse_integrator(val, parsed_integrator)) {
                 deltaN_integrator = parsed_integrator;
             } else {
-                std::fprintf(stderr, "Ignoring invalid deltaN_integrator '%s' on line %d.\n", val.c_str(), lineno);
+                std::fprintf(stderr,
+                    "Ignoring invalid deltaN_integrator '%s' on line %d.\n", val.c_str(), lineno);
             }
         }
 #endif
@@ -437,35 +450,51 @@ void load_runtime_parameters(const char* filename) {
             if (parse_integrator(val, parsed_integrator)) {
                 post_inflation_integrator = parsed_integrator;
             } else {
-                std::fprintf(stderr, "Ignoring invalid post_inflation_integrator '%s' on line %d.\n", val.c_str(), lineno);
+                std::fprintf(stderr,
+                    "Ignoring invalid post_inflation_integrator '%s' on line %d.\n",
+                    val.c_str(), lineno);
             }
         }
 #endif
         else if (key == "rk45_abs_tol" && parse_double(val, dval)) rk45_abs_tol = dval;
         else if (key == "rk45_rel_tol" && parse_double(val, dval)) rk45_rel_tol = dval;
-        else if (key == "rk45_min_dt" && parse_double(val, dval)) { rk45_min_dt = dval; rk45_min_overridden = true; }
-        else if (key == "rk45_max_dt" && parse_double(val, dval)) { rk45_max_dt = dval; rk45_max_overridden = true; }
+        else if (key == "rk45_min_dt" && parse_double(val, dval)) {
+            rk45_min_dt = dval;
+            rk45_min_overridden = true;
+        }
+        else if (key == "rk45_max_dt" && parse_double(val, dval)) {
+            rk45_max_dt = dval;
+            rk45_max_overridden = true;
+        }
         else if (key == "rk45_safety" && parse_double(val, dval)) rk45_safety = dval;
         else if (key == "output_freq" && parse_int(val, ival)) output_freq = ival;
-        else if (key == "output_infrequent_freq" && parse_int(val, ival)) output_infrequent_freq = ival;
+        else if (key == "output_infrequent_freq" && parse_int(val, ival))
+            output_infrequent_freq = ival;
 #if perform_deltaN
         else if (key == "dN" && parse_double(val, dval)) dN = dval;
         else if (key == "Nend" && parse_double(val, dval)) Nend = dval;
-        else if (key == "use_phiref_manual" && parse_int(val, ival)) use_phiref_manual = (ival != 0);
-        else if (key == "phiref_manual_value" && parse_double(val, dval)) phiref_manual_value = dval;
+        else if (key == "use_phiref_manual" && parse_int(val, ival))
+            use_phiref_manual = (ival != 0);
+        else if (key == "phiref_manual_value" && parse_double(val, dval))
+            phiref_manual_value = dval;
 #endif
 #if post_inflation
         else if (key == "horizon_factor" && parse_double(val, dval)) horizon_factor = dval;
         else if (key == "omega" && parse_double(val, dval)) omega = dval;
         else if (key == "dt_post_inflation" && parse_double(val, dval)) dt_post_inflation = dval;
-        else if (key == "af_post_inflation" && parse_double(val, dval)) { af_post_inflation = dval; af_post_overridden = true; }
+        else if (key == "af_post_inflation" && parse_double(val, dval)) {
+            af_post_inflation = dval;
+            af_post_overridden = true;
+        }
 #endif
 #if post_inflation && perform_deltaN
         else if (key == "incomplete_deltaN_policy") {
             if (val == "stop") incomplete_deltaN_policy = INCOMPLETE_DELTAN_STOP;
             else if (val == "zero") incomplete_deltaN_policy = INCOMPLETE_DELTAN_ZERO;
             else if (val == "lower_bound") incomplete_deltaN_policy = INCOMPLETE_DELTAN_LOWER_BOUND;
-            else invalid_runtime_configuration("incomplete_deltaN_policy must be stop, zero or lower_bound.");
+            else
+                invalid_runtime_configuration(
+                    "incomplete_deltaN_policy must be stop, zero or lower_bound.");
         }
 #endif
         else if (key == "high_cutoff_index" && parse_double(val, dval)) high_cutoff_index = dval;
@@ -476,7 +505,8 @@ void load_runtime_parameters(const char* filename) {
         else if (key == "output_energy" && parse_int(val, ival)) output_energy = (ival != 0);
         else if (key == "output_box3D" && parse_int(val, ival)) output_box3D = (ival != 0);
         else if (key == "output_box2D" && parse_int(val, ival)) output_box2D = (ival != 0);
-        else if (key == "output_bispectrum" && parse_int(val, ival)) output_bispectrum = (ival != 0);
+        else if (key == "output_bispectrum" && parse_int(val, ival))
+            output_bispectrum = (ival != 0);
 #if perform_deltaN
         else if (key == "output_LOG" && parse_int(val, ival)) output_LOG = (ival != 0);
         else if (key == "eta_log" && parse_double(val, dval)) eta_log = dval;
@@ -505,9 +535,12 @@ void load_runtime_parameters(const char* filename) {
         else if (key == "N" || key == "numerical_potential" || key == "perform_deltaN"
               || key == "calculate_SIGW" || key == "post_inflation" || key == "parallel_calculation"
               || key == "monotonic_potential" || key == "antimonotonic_potential") {
-            std::fprintf(stderr, "Ignoring compile-time parameter '%s' in %s (requires recompilation).\n", key.c_str(), filename);
+            std::fprintf(stderr,
+                "Ignoring compile-time parameter '%s' in %s (requires recompilation).\n",
+                key.c_str(), filename);
         } else {
-            std::fprintf(stderr, "Ignoring unknown or invalid parameter '%s' on line %d.\n", key.c_str(), lineno);
+            std::fprintf(stderr,
+                "Ignoring unknown or invalid parameter '%s' on line %d.\n", key.c_str(), lineno);
         }
     }
 
@@ -527,12 +560,15 @@ void load_runtime_parameters(const char* filename) {
     validate_runtime_parameters();
 #if !perform_deltaN
     if (ignored_deltaN_runtime_keys) {
-        std::fprintf(stderr, "Ignoring deltaN runtime parameters in %s because perform_deltaN=0.\n", filename);
+        std::fprintf(stderr,
+            "Ignoring deltaN runtime parameters in %s because perform_deltaN=0.\n", filename);
     }
 #endif
 #if !post_inflation
     if (ignored_post_inflation_runtime_keys) {
-        std::fprintf(stderr, "Ignoring post-inflation runtime parameters in %s because post_inflation=0.\n", filename);
+        std::fprintf(stderr,
+            "Ignoring post-inflation runtime parameters in %s because post_inflation=0.\n",
+            filename);
     }
 #endif
 }

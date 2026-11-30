@@ -339,7 +339,8 @@ void leapfrog_step_deltaN(double step) {
             fd[id] = next_velocity;
             continue;
         }
-        commit_patch_step(id, f[id] + half * next_velocity, next_velocity, half, Interpolation::Linear);
+        commit_patch_step(
+            id, f[id] + half * next_velocity, next_velocity, half, Interpolation::Linear);
         if (!deltaN_patch_is_active(f[id])) {
             const double fraction = (deltaN[id] - start) / step;
             fd[id] = velocity + fraction * (next_velocity - velocity);
@@ -405,7 +406,8 @@ void compute_deltaN_rhs(
         double pot_deriv_here = 0.0;
 #if numerical_potential
         int next_hint = 1;
-        evaluate_potential_from_value(field_here, lstart[id], int_errN, &next_hint, pot_here, pot_deriv_here);
+        evaluate_potential_from_value(
+            field_here, lstart[id], int_errN, &next_hint, pot_here, pot_deriv_here);
         lstart[id] = next_hint;
 #else
         evaluate_potential_from_value(field_here, 1, 1, nullptr, pot_here, pot_deriv_here);
@@ -584,7 +586,8 @@ bool rk45_step_deltaN(
     if (err_norm <= 1.0) {
         for (size_t id = 0; id < site_count; ++id) {
             if (workspace.kdn[0][id] != 0.0)
-                commit_patch_step(id, workspace.ftmp[id], workspace.fdtmp[id], h, Interpolation::Cubic);
+                commit_patch_step(
+                    id, workspace.ftmp[id], workspace.fdtmp[id], h, Interpolation::Cubic);
         }
         a = a5;
         t += h;
@@ -643,7 +646,8 @@ void run_deltaN_loop(FILE* output_log) {
     for (double field_value : f) {
         if (deltaN_patch_is_beyond_reference(field_value)) {
             std::fprintf(stderr,
-                "The selected phiref lies in the opposite direction from dN for part of the lattice.\n");
+                "The selected phiref lies in the opposite direction from dN for part of the "
+                "lattice.\n");
             std::exit(1);
         }
     }
@@ -709,7 +713,8 @@ void run_deltaN_loop(FILE* output_log) {
                     },
                     [&](int attempts, double failed_h) {
                         std::fprintf(stderr,
-                            "RK45 failed to converge in deltaN loop at N=%e, t=%e (attempts=%d, h=%e)\n",
+                            "RK45 failed to converge in deltaN loop at N=%e, t=%e (attempts=%d, "
+                            "h=%e)\n",
                             Ne, t, attempts, failed_h);
                         std::exit(1);
                     }

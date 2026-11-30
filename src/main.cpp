@@ -4,7 +4,6 @@
 // the top-level control flow of the simulation: initialization, directory
 // setup, output management, and dispatch to the appropriate evolution loops.
 
-
 #include "main.h"
 #include <cmath>
 #include <filesystem>
@@ -155,7 +154,9 @@ int main() {
 #endif
 
     if (seed < 1) {
-        printf("Warning: The parameter seed has been set to %d, which will result in incorrect output.\n", seed);
+        printf(
+            "Warning: The parameter seed has been set to %d, which will result in incorrect "
+            "output.\n", seed);
     }
 
     if (!ensure_results_directory()) {

@@ -225,7 +225,8 @@ void compute_inflation_rhs(
         double pot_deriv_here = 0.0;
 #if numerical_potential
         int next_hint = 1;
-        evaluate_potential_from_value(field_here, lstart[id], int_err, &next_hint, pot_here, pot_deriv_here);
+        evaluate_potential_from_value(
+            field_here, lstart[id], int_err, &next_hint, pot_here, pot_deriv_here);
         lstart[id] = next_hint;
 #else
         evaluate_potential_from_value(field_here, 1, 1, nullptr, pot_here, pot_deriv_here);
