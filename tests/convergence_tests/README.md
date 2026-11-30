@@ -4,7 +4,7 @@ From the repository root, with Git, make, a C++17 compiler and Python 3 with Num
 
     make test-hilltop REVISION=650d2c790004e86e66a5bc41c1df06ea530e595d HILLTOP_OUTPUT=hilltop-650d2c7
 
-The harness comes from your checkout. REVISION selects the **committed production sources** to export and compile in temporary directories. Use HEAD to validate a release candidate. Use a new output directory each time. The run writes the build settings, compiler, thread setting and package versions, 60 convergence measurements, a separate linear check, fitted orders and the publication figure (PDF and PNG). An interrupted directory can contain partial results. Success requires a zero exit status. The full matrix is part of `make test-release`. Ordinary CI retains its short convergence tests.
+The harness comes from your checkout. REVISION selects the **committed production sources** to export and compile in temporary directories. Use HEAD to validate a release candidate. Use a new output directory each time, or omit HILLTOP_OUTPUT to create a unique run inside hilltop-results/. The run writes the build settings, compiler, thread setting and package versions, 60 convergence measurements, a separate linear check, fitted orders and the publication figure (PDF and PNG). An interrupted directory can contain partial results. Success requires a zero exit status. The full matrix is part of `make test-release`. Ordinary CI retains its short convergence tests.
 
 ## What is measured
 

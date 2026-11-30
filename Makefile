@@ -137,8 +137,7 @@ dev-regression-main-n16:
 # Use a new output directory for each release run to preserve its provenance.
 .PHONY: test-hilltop
 REVISION ?= HEAD
-HILLTOP_OUTPUT ?= hilltop-results
 test-hilltop:
-	python3 tests/convergence_tests/run.py --revision "$(REVISION)" --output "$(HILLTOP_OUTPUT)"
+	python3 tests/convergence_tests/run.py --revision "$(REVISION)" $(if $(HILLTOP_OUTPUT),--output "$(HILLTOP_OUTPUT)")
 
 test-release: test-hilltop
