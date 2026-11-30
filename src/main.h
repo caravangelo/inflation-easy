@@ -178,7 +178,7 @@ double pot_ratio_from_value(double field_value);
 /// Write the resolved run configuration to the metadata output.
 void output_parameters();
 /// Write inflationary outputs; expensive products are controlled by the argument and run-time flags.
-void save(int force);
+void save(int force, double field_time_offset = 0.0);
 /// Write outputs that are required only at the end of inflation.
 void save_last();
 /// Write final deltaN products and record any incomplete-patch warning.

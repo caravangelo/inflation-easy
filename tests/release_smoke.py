@@ -824,6 +824,21 @@ def run_simulation(
         )
 
 
+def check_inflation_stopping(work: Path, cfg: BuildConfig) -> None:
+    # The initial half drift passes this target before the first velocity kick.
+    target = 1.001
+    values = runtime_values(cfg, RunConfig("inflation-stopping"))
+    values.update(dt="0.08", af=str(target))
+    write_params(work / "params.txt", values)
+    command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT)
+    final_time, final_a = numeric_rows(work / "results/sf.dat")[-1][:2]
+    if not (final_time > 0 and final_a >= target):
+        raise AssertionError(
+            f"Inflation stopped at t={final_time}, a={final_a} for target a={target}"
+        )
+    print(f"PASS inflation stopping: t={final_time}, a={final_a}, target={target}")
+
+
 def invalid_runtime_case(
     work: Path,
     build_cfg: BuildConfig,
@@ -953,14 +968,7 @@ def compile_failure(repo: Path, root: Path, cfg: BuildConfig, diagnostic: str) -
 
 
 def delta_n_local_energy_initialization_regression(repo: Path, root: Path) -> None:
-    """Verify that initializeN uses the full local homogeneous energy in H.
-
-    The probe is injected only into a clean temporary copy.  It reports the
-    velocity, potential, and converted dphi/dN for one site immediately before
-    the auxiliary deltaN evolution, allowing the test to check the Friedmann
-    conversion directly without adding a diagnostic interface to production
-    builds.
-    """
+    """Compare the initialized deltaN state with the final synchronized inflation slice."""
     work = root / "deltaN-local-energy-initialization"
     copy_clean_tree(repo, work)
     cfg = BuildConfig(
@@ -975,14 +983,13 @@ def delta_n_local_energy_initialization_regression(repo: Path, root: Path) -> No
     replace_checked(
         work / "src" / "initialize.cpp",
         r"^(\s*)fd\[id\] = velocity_in_efold_time;\s*$",
-        r'''\g<1>if (id == 0) {
-\g<1>    const double probe_velocity =
-\g<1>        fd[id] * std::pow(a, rescale_s - 1.0);
+        r'''\g<1>fd[id] = velocity_in_efold_time;
+\g<1>// First site of the production 2D snapshot on this 8^3 grid.
+\g<1>if (id == idx(5,0,0)) {
 \g<1>    std::fprintf(stderr,
 \g<1>        "DELTA_N_LOCAL_ENERGY_PROBE %.17g %.17g %.17g\\n",
-\g<1>        probe_velocity, local_potential, velocity_in_efold_time);
-\g<1>}
-\g<1>fd[id] = velocity_in_efold_time;''',
+\g<1>        f[id], local_potential, fd[id]);
+\g<1>}''',
     )
     build(work)
 
@@ -991,10 +998,10 @@ def delta_n_local_energy_initialization_regression(repo: Path, root: Path) -> No
         output_spectra=0,
         output_histogram=0,
         output_energy=0,
-        output_box2d=0,
+        output_box2d=1,
     )
     values = runtime_values(cfg, run_cfg)
-    values["initial_derivative"] = "-0.1"
+    values.update(initial_derivative="-0.1", dt="0.08", af="1.001")
     write_params(work / "params.txt", values)
     proc = command(
         ["./inflation_easy"],
@@ -1013,7 +1020,16 @@ def delta_n_local_energy_initialization_regression(repo: Path, root: Path) -> No
             "Expected exactly one deltaN local-energy probe record; "
             f"got {len(matches)}:\n{proc.stdout}"
         )
-    velocity, potential_value, converted = map(float, matches[0])
+    field, potential_value, converted = map(float, matches[0])
+    # Each saved slice contains N*N rows. Read the same site from the final
+    # save, which temporarily synchronizes the inflation fields before output.
+    results = work / "results"
+    saved_field = numeric_rows(results / "snapshots_2d_phi.dat")[-cfg.n**2][0]
+    saved_phidot = numeric_rows(results / "snapshots_2d_phidot.dat")[-cfg.n**2][0]
+    if not math.isclose(field, saved_field, rel_tol=5e-13, abs_tol=5e-15):
+        raise AssertionError(f"deltaN handoff field {field} differs from saved field {saved_field}")
+    # The snapshot reports physical phidot. The fixture uses B = sqrt(V0).
+    velocity = saved_phidot / math.sqrt(float(values["V0"]))
     local_energy = 0.5 * velocity * velocity + potential_value
     expected = velocity / math.sqrt(local_energy / 3.0)
     potential_only = velocity / math.sqrt(potential_value / 3.0)
@@ -1025,7 +1041,7 @@ def delta_n_local_energy_initialization_regression(repo: Path, root: Path) -> No
     relative_gap = abs(expected - potential_only) / max(abs(expected), 1e-300)
     if relative_gap < 1e-4:
         raise AssertionError("The deltaN local-energy regression is numerically vacuous")
-    print("PASS regression: deltaN initialization uses kinetic plus potential energy")
+    print("PASS regression: synchronized inflation field and velocity reach deltaN")
 
 
 def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
@@ -1120,6 +1136,8 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
     matrix.run(order6, RunConfig("order6"))
 
     scalar_work = matrix.ensure(scalar)
+    check_inflation_stopping(scalar_work, scalar)
+    matrix.run_count += 1
     for key in ("output_freq", "output_infrequent_freq", "nbins"):
         invalid_runtime_case(scalar_work, scalar, RunConfig("invalid"), key, "0")
         print(f"PASS runtime rejection: {key}=0")

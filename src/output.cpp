@@ -1474,10 +1474,10 @@ void output_parameters()
 
 // Dispatch inflationary outputs. For leapfrog, temporarily synchronize fields
 // and derivatives before diagnostics, then restore the staggered state.
-void save(int infrequent)
+void save(int infrequent, double field_time_offset)
 {
-    if (inflation_uses_staggered_derivatives() && t > 0.) // Synchronize field values and derivatives
-    apply_leapfrog_drift(-.5 * dt * pow(astep, rescale_s - 1));
+    if (field_time_offset != 0.0)
+        apply_leapfrog_drift(-field_time_offset);
 
     meansvars(infrequent);
     scale(infrequent);
@@ -1506,8 +1506,8 @@ void save(int infrequent)
         histograms();
     }
 
-    if (inflation_uses_staggered_derivatives() && t > 0.) // Desynchronize field values and derivatives
-    apply_leapfrog_drift(.5 * dt * pow(astep, rescale_s - 1));
+    if (field_time_offset != 0.0)
+        apply_leapfrog_drift(field_time_offset);
 }
 
 // Write products that are defined only for the final inflationary state.
