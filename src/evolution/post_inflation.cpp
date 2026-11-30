@@ -219,6 +219,7 @@ void apply_post_inflation_leapfrog_kick(double step_size) {
                 hijd[c][id], force, step_size, half_drag));
         }
     }
+#endif // calculate_SIGW
 
     // Finish the scalar kick after every source stencil has read midpoint Phi'.
     // Recompute the Laplacian to avoid a lattice-sized temporary.
@@ -230,7 +231,6 @@ void apply_post_inflation_leapfrog_kick(double step_size) {
         fd[id] += half_step * (scalar_laplacian * spatial::laplacian(i,j,k,f)
                             - scalar_friction * fd[id]);
     }
-#endif
 
     ad += 0.5 * step_size * ad2;
 }
