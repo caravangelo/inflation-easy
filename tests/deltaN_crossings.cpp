@@ -23,7 +23,8 @@ int main(int argc, char** argv) {
         const double start = std::stod(argv[2]), end = std::stod(argv[3]);
         const double first = start > end ? -phiref : std::sqrt(2 - phiref * phiref);
         double field, velocity;
-        const double time = test_cubic_crossing(start, end-start, end, end-start, 1, field, velocity);
+        const double time = test_cubic_crossing(
+            start, end-start, end, end-start, 1, field, velocity);
         require_close(time, (first - start) / (end - start));
         require_close(field, first);
         require_close(velocity, end - start);
@@ -113,7 +114,9 @@ int main(int argc, char** argv) {
     potential_derivative_numerical = potential_numerical;
 #endif
     lstart.assign(gridsize, 1);
-    const double interval = test == "curved" ? std::copysign(std::stod(argv[4]), dN) : dN * std::stod(argv[4]);
+    const double interval = test == "curved"
+        ? std::copysign(std::stod(argv[4]), dN)
+        : dN * std::stod(argv[4]);
     double start_offset = -speed * interval;
     if (test == "curved") {
         // Flat potential: y = v/sqrt(6-v^2) decays as exp(-3N).

@@ -194,7 +194,6 @@ static void write_isotropic_spectrum_from_fft_r2c(
     std::fflush(out);
 }
 
-
 #if perform_deltaN
 // Construct δN (linear mapping) in-place in deltaN.
 static void build_deltaN_linear()
@@ -241,8 +240,6 @@ static void build_deltaN_log()
     }
 }
 #endif
-
-
 
 // Write the scalar mean, variance, and mean physical-time velocity.
 void meansvars(int flush)
@@ -296,7 +293,8 @@ void meansvars(int flush)
     fprintf(velocity_, " %e", vel);
     fprintf(vars_,     " %e", var);
 
-    // Check for instability. See if the field has grown exponentially and become non-numerical at any point.
+    // Check for instability. See if the field has grown exponentially and become non-numerical at
+    // any point.
     if (av + DBL_MAX == av || (av != 0. && av / av != 1.))
     {
         printf("Unstable solution developed. Scalar field not numerical at t=%f\n", t);
@@ -369,14 +367,9 @@ void spectraf()
     const double norm1 = std::pow(L / rescale_B, 3) / std::pow((double)N, 6);
 
     // Forward FFT to k-space for spectrum evaluation.
-
-
     int arraysize_spec[] = {N, N, N};
 
-
     fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize_spec, 1);
-
-
 
     write_isotropic_spectrum_from_fft_r2c(spectra_, f, fnyquist_p, norm1);
     std::fprintf(spectratimes_, "%f %e\n", t, a);
@@ -384,7 +377,8 @@ void spectraf()
     std::fflush(spectratimes_);
     // Preserve the original behaviour: optionally apply a hard k-space cutoff to (f, fd).
     // The optional forcing cutoff operates in Fourier space and, if enabled, permanently filters
-    // both the field and its time derivative by inverse-transforming the filtered modes back to real space.
+    // both the field and its time derivative by inverse-transforming the filtered modes back to
+    // real space.
     // The implementation below is intentionally identical to the legacy mode-killing logic.
     int i, j, k, px, py, pz, iconj, jconj;
     double pdisc;
@@ -459,10 +453,7 @@ void spectraf()
 
     // Backward FFT to restore the real-space field.
     fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize, -1);
-
 }
-
-
 
 #if calculate_SIGW
 
@@ -572,7 +563,8 @@ namespace {
                     for (int l = 0; l < 3; ++l) for (int m = l; m < 3; ++m) {
                         int comp = sym_idx(l, m);
                         float re, im;
-                        load_tensor_component(h[comp], hnyq[comp], false, 0, 0, idx_mode, scale_mode, to_phys, re, im);
+                        load_tensor_component(h[comp], hnyq[comp], false,
+                                              0, 0, idx_mode, scale_mode, to_phys, re, im);
                         C_re[l][m] = re; C_im[l][m] = im;
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
                     }
@@ -634,9 +626,11 @@ namespace {
                         int comp = sym_idx(l, m);
                         float re, im;
                         if (k == 0) {
-                            load_tensor_component(h[comp], hnyq[comp], false, 0, 0, idx(i, j, 0), scale_mode, to_phys, re, im);
+                            load_tensor_component(h[comp], hnyq[comp], false,
+                                                  0, 0, idx(i, j, 0), scale_mode, to_phys, re, im);
                         } else {
-                            load_tensor_component(h[comp], hnyq[comp], true, i, j2, 0, scale_mode, to_phys, re, im);
+                            load_tensor_component(h[comp], hnyq[comp], true,
+                                                  i, j2, 0, scale_mode, to_phys, re, im);
                         }
                         C_re[l][m] = re; C_im[l][m] = im;
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
@@ -693,7 +687,6 @@ namespace {
 
 } // anonymous namespace
 
-
 // Write the TT-projected tensor power spectrum during inflation.
 void spectraGW()
 {
@@ -702,7 +695,6 @@ void spectraGW()
     open_output_once(fp, first, "results/spectraGW");
     write_gw_spectrum_impl(fp, hij, hijnyquist_p, GwScaleMode::None, 1.0);
 }
-
 
 // Write the TT-projected tensor-velocity spectrum during inflation, using
 // dh/dt = B a^(s-1) h' (reduced Planck units).
@@ -715,7 +707,6 @@ void spectraGWdot()
     write_gw_spectrum_impl(fp, hijd, hijdnyquist_p, GwScaleMode::DoubleThenFloat, to_phys);
 }
 
-
 // Write the TT-projected tensor power spectrum during post-inflationary evolution.
 void spectraGW_post_inflation()
 {
@@ -724,7 +715,6 @@ void spectraGW_post_inflation()
     open_output_once(fp, first, "results/post_inflation/spectraGW");
     write_gw_spectrum_impl(fp, hij, hijnyquist_p, GwScaleMode::None, 1.0);
 }
-
 
 // Write the post-inflationary tensor-velocity spectrum in physical units.
 void spectraGWdot_post_inflation()
@@ -766,7 +756,8 @@ void get_modes()
 void bispectraf()
 {
     static FILE *bispectra_; // Final-time equilateral scalar-bispectrum output
-    const int numbins=(int)(std::sqrt(3.0)*(N/2))+1; // Actual number of bins for the number of dimensions
+    // Actual number of bins for the number of dimensions
+    const int numbins=(int)(std::sqrt(3.0)*(N/2))+1;
     std::vector<int> numpoints(numbins, 0); // Number of points in each momentum bin
     std::vector<double> bisreal(numbins, 0.0), bisimag(numbins, 0.0);
     const std::vector<double>& momenta = effective_k_bin_centers();
@@ -798,7 +789,8 @@ void bispectraf()
         first=0;
     }
 
-    fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize, 1); // Transform field values to Fourier space
+    // Transform field values to Fourier space
+    fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize, 1);
 
     const auto load_mode = [&](int ii, int jj, int kk, bool conjugate,
                                double& re, double& im) {
@@ -1093,7 +1085,8 @@ void histograms()
     }
 
     // Find the difference (in field value) between successive bins
-    df = (bmax - bmin) / (double)(nbins); // bmin will be at the bottom of the first bin and bmax at the top of the last
+    // bmin will be at the bottom of the first bin and bmax at the top of the last
+    df = (bmax - bmin) / (double)(nbins);
     if (!std::isfinite(df) || df <= 0.0) df = 1.0;
 
     if ((int)binfreq.size() != nbins) binfreq.assign(nbins, 0.0);
@@ -1128,7 +1121,6 @@ void histograms()
 
 #if perform_deltaN
 
-
 // Write the power spectrum of the mean-subtracted deltaN field.
 void spectraN()
 {
@@ -1148,20 +1140,15 @@ void spectraN()
 
     const double norm1 = std::pow(L / rescale_B, 3) / std::pow((double)N, 6);
     // Forward FFT to k-space for spectrum evaluation.
-
     int arraysize_spec[] = {N, N, N};
 
     fftrnd(deltaN.data(), (double *)fnyquist_p, 3, arraysize_spec, 1);
-
 
     write_isotropic_spectrum_from_fft_r2c(spectraN_, deltaN, fnyquist_p, norm1);
 
     // Backward FFT to restore the real-space field.
     fftrnd(deltaN.data(), (double *)fnyquist_p, 3, arraysize_spec, -1);
-
 }
-
-
 
 // Write the complete three-dimensional deltaN field.
 void boxN()
@@ -1262,7 +1249,8 @@ void histogramsN(const std::vector<unsigned char>& completed)
     }
 
     if (numpts == 0) {
-        std::fprintf(stderr, "No finite completed deltaN patches are available for the histogram.\n");
+        std::fprintf(stderr,
+            "No finite completed deltaN patches are available for the histogram.\n");
         std::exit(1);
     }
 
@@ -1276,7 +1264,6 @@ void histogramsN(const std::vector<unsigned char>& completed)
     fprintf(histogramtimesN_, " %e %e %zu %zu\n", bmin, df, numpts, completed.size());
     fflush(histogramtimesN_);
 }
-
 
 // Write the spectrum of the optional logarithmic curvature mapping.
 void spectraLOG()
@@ -1296,20 +1283,15 @@ void spectraLOG()
 
     const double norm1 = std::pow(L / rescale_B, 3) / std::pow((double)N, 6);
     // Forward FFT to k-space for spectrum evaluation.
-
     int arraysize_spec[] = {N, N, N};
 
     fftrnd(deltaN.data(), (double *)fnyquist_p, 3, arraysize_spec, 1);
-
 
     write_isotropic_spectrum_from_fft_r2c(spectraLOG_, deltaN, fnyquist_p, norm1);
 
     // Backward FFT to restore the real-space field.
     fftrnd(deltaN.data(), (double *)fnyquist_p, 3, arraysize_spec, -1);
-
 }
-
-
 
 // Write the one-point histogram of the optional logarithmic curvature mapping.
 void histogramsLOG()
@@ -1618,7 +1600,8 @@ void saveN(FILE* output_log)
     std::fflush(output_log);
     if (completed_count == 0) {
         std::fprintf(stderr,
-            "No deltaN patch reached the selected hypersurface within Nend=%g; conditional PDF undefined.\n",
+            "No deltaN patch reached the selected hypersurface within Nend=%g; conditional PDF "
+            "undefined.\n",
             Nend);
         std::exit(1);
     }
@@ -1628,7 +1611,8 @@ void saveN(FILE* output_log)
     if (incomplete > 0) {
         constexpr char format[] =
             "Warning: %zu of %zu deltaN patches did not reach the selected hypersurface; "
-            "they are excluded from the histogram and set to zeta=0 in spatial and spectral outputs.\n";
+            "they are excluded from the histogram and set to zeta=0 in spatial and spectral "
+            "outputs.\n";
         std::fprintf(stderr, format, incomplete, total);
         std::fprintf(output_log, format, incomplete, total);
         std::fflush(output_log);
@@ -1656,14 +1640,14 @@ void saveN(FILE* output_log)
 
 #if post_inflation
     if (incomplete > 0)
-        prepare_incomplete_patches_for_radiation(completed, incomplete_zeta, incomplete, output_log);
+        prepare_incomplete_patches_for_radiation(
+            completed, incomplete_zeta, incomplete, output_log);
 #endif
 }
 #else
 // No-op implementation keeps the common output interface linkable when deltaN is disabled.
 void saveN(FILE*) {}
 #endif
-
 
 // -------------------- Post-inflationary outputs --------------------
 
@@ -1718,7 +1702,8 @@ void meansvars_post_inflation(int flush)
     fprintf(means_, " %e", av);
     fprintf(velocity_, " %e", vel);
     fprintf(vars_, " %e", var);
-    // Check for instability. See if the field has grown exponentially and become non-numerical at any point.
+    // Check for instability. See if the field has grown exponentially and become non-numerical at
+    // any point.
     if (av + FLT_MAX == av || (av != 0. && av / av != 1.))
     {
         printf("Unstable solution developed. Scalar field not numerical at t=%f\n", t);
@@ -1786,20 +1771,16 @@ void spectraf_post_inflation()
     const double norm1 = std::pow(L / rescale_B, 3) / std::pow((double)N, 6);
 
     // Forward FFT to k-space for spectrum evaluation.
-
-
     int arraysize_spec[] = {N, N, N};
 
-
     fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize_spec, 1);
-
-
 
     write_isotropic_spectrum_from_fft_r2c(spectra_, f, fnyquist_p, norm1);
     std::fprintf(spectratimes_, "%f %e\n", t, a);
 
     std::fflush(spectratimes_);
-    // Optional hard cutoff in Fourier space (identical mode filtering logic to the legacy implementation).
+    // Optional hard cutoff in Fourier space (identical mode filtering logic to the legacy
+    // implementation).
     int i, j, k, px, py, pz, iconj, jconj;
     double pdisc;
     int arraysize[] = {N, N, N};
@@ -1870,7 +1851,6 @@ void spectraf_post_inflation()
 
     // Backward FFT to restore the real-space field.
     fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize, -1);
-
 }
 
 // Write the post-inflationary scalar one-point histogram and bin metadata.
@@ -1909,7 +1889,8 @@ void histograms_post_inflation()
     }
 
     // Find the difference (in field value) between successive bins
-    df = (bmax - bmin) / (double)(nbins); // bmin will be at the bottom of the first bin and bmax at the top of the last
+    // bmin will be at the bottom of the first bin and bmax at the top of the last
+    df = (bmax - bmin) / (double)(nbins);
     if (!std::isfinite(df) || df <= 0.0) df = 1.0;
 
     if ((int)binfreq.size() != nbins) binfreq.assign(nbins, 0.0);
@@ -1932,10 +1913,12 @@ void histograms_post_inflation()
     // Output results
     if (numpts == 0) numpts = 1;
     for (i = 0; i < nbins; i++)
-    fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts); // Output bin frequency normalized so the total equals 1
+    // Output bin frequency normalized so the total equals 1
+    fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts);
     fprintf(histogram_, "\n"); // Stick a blank line between times to make the file more readable
     fflush(histogram_);
-    fprintf(histogramtimes_, " %e %e", bmin, df); // Output the starting point and stepsize for the bins at each time
+    // Output the starting point and stepsize for the bins at each time
+    fprintf(histogramtimes_, " %e %e", bmin, df);
 
     fprintf(histogramtimes_, "\n");
     fflush(histogramtimes_);
@@ -1944,7 +1927,8 @@ void histograms_post_inflation()
 // Dispatch post-inflationary outputs while respecting leapfrog staggering.
 void save_post_inflation(int infrequent)
 {
-    if (post_inflation_uses_staggered_derivatives() && t > 0.) // Synchronize field values and derivatives
+    // Synchronize field values and derivatives
+    if (post_inflation_uses_staggered_derivatives() && t > 0.)
     apply_leapfrog_drift(-.5 * dt_post_inflation);
 
     meansvars_post_inflation(infrequent);
@@ -1965,7 +1949,8 @@ void save_post_inflation(int infrequent)
         histograms_post_inflation();
     }
 
-    if (post_inflation_uses_staggered_derivatives() && t > 0.) // Desynchronize field values and derivatives
+    // Desynchronize field values and derivatives
+    if (post_inflation_uses_staggered_derivatives() && t > 0.)
     apply_leapfrog_drift(.5 * dt_post_inflation);
 }
 

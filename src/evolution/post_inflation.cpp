@@ -316,7 +316,8 @@ void run_post_inflation_loop(FILE* output_log) {
                     },
                     [&](int attempts, double failed_h) {
                         std::fprintf(stderr,
-                            "RK45 failed to converge in post-inflation at a=%e, t=%e (attempts=%d, h=%e)\n",
+                            "RK45 failed to converge in post-inflation at a=%e, t=%e "
+                            "(attempts=%d, h=%e)\n",
                             a, t, attempts, failed_h);
                         std::exit(1);
                     }

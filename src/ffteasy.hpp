@@ -111,10 +111,22 @@ inline void fftr1(T f[], int N, int forward) {
         wb.imag = cospi2n*temp1.imag + sinpi2n*temp1.real;
         temp1 = c[b];
         temp2 = c[N/2 - b];
-        c[b].real     = T(0.5)*( temp1.real+temp2.real + T(forward)*wb.real*(temp1.imag+temp2.imag) + wb.imag*(temp1.real-temp2.real));
-        c[b].imag     = T(0.5)*( temp1.imag-temp2.imag - T(forward)*wb.real*(temp1.real-temp2.real) + wb.imag*(temp1.imag+temp2.imag));
-        c[N/2-b].real = T(0.5)*( temp1.real+temp2.real - T(forward)*wb.real*(temp1.imag+temp2.imag) - wb.imag*(temp1.real-temp2.real));
-        c[N/2-b].imag = T(0.5)*( -temp1.imag+temp2.imag - T(forward)*wb.real*(temp1.real-temp2.real) + wb.imag*(temp1.imag+temp2.imag));
+        c[b].real =
+            T(0.5)*( temp1.real+temp2.real
+                + T(forward)*wb.real*(temp1.imag+temp2.imag)
+                + wb.imag*(temp1.real-temp2.real));
+        c[b].imag =
+            T(0.5)*( temp1.imag-temp2.imag
+                - T(forward)*wb.real*(temp1.real-temp2.real)
+                + wb.imag*(temp1.imag+temp2.imag));
+        c[N/2-b].real =
+            T(0.5)*( temp1.real+temp2.real
+                - T(forward)*wb.real*(temp1.imag+temp2.imag)
+                - wb.imag*(temp1.real-temp2.real));
+        c[N/2-b].imag =
+            T(0.5)*( -temp1.imag+temp2.imag
+                - T(forward)*wb.real*(temp1.real-temp2.real)
+                + wb.imag*(temp1.imag+temp2.imag));
     }
     temp1 = c[0];
     c[0].real = temp1.real + temp1.imag;
@@ -163,17 +175,37 @@ inline void fftrn(T f[], T fnyquist[], int ndims, int size[], int forward) {
             wb.imag = cospi2n*temp1.imag + sinpi2n*temp1.real;
             temp1 = c[index + b];
             temp2 = c[indexneg + N/2 - b];
-            c[index + b].real          = T(0.5)*( temp1.real+temp2.real + T(forward)*wb.real*(temp1.imag+temp2.imag) + wb.imag*(temp1.real-temp2.real));
-            c[index + b].imag          = T(0.5)*( temp1.imag-temp2.imag - T(forward)*wb.real*(temp1.real-temp2.real) + wb.imag*(temp1.imag+temp2.imag));
-            c[indexneg + N/2 - b].real = T(0.5)*( temp1.real+temp2.real - T(forward)*wb.real*(temp1.imag+temp2.imag) - wb.imag*(temp1.real-temp2.real));
-            c[indexneg + N/2 - b].imag = T(0.5)*( -temp1.imag+temp2.imag - T(forward)*wb.real*(temp1.real-temp2.real) + wb.imag*(temp1.imag+temp2.imag));
+            c[index + b].real =
+                T(0.5)*( temp1.real+temp2.real
+                    + T(forward)*wb.real*(temp1.imag+temp2.imag)
+                    + wb.imag*(temp1.real-temp2.real));
+            c[index + b].imag =
+                T(0.5)*( temp1.imag-temp2.imag
+                    - T(forward)*wb.real*(temp1.real-temp2.real)
+                    + wb.imag*(temp1.imag+temp2.imag));
+            c[indexneg + N/2 - b].real =
+                T(0.5)*( temp1.real+temp2.real
+                    - T(forward)*wb.real*(temp1.imag+temp2.imag)
+                    - wb.imag*(temp1.real-temp2.real));
+            c[indexneg + N/2 - b].imag =
+                T(0.5)*( -temp1.imag+temp2.imag
+                    - T(forward)*wb.real*(temp1.real-temp2.real)
+                    + wb.imag*(temp1.imag+temp2.imag));
         }
         temp1 = c[index];
         temp2 = cnyquist[indexneg / size[ndims - 1]];
-        c[index].real                           = T(0.5)*( temp1.real+temp2.real + T(forward)*(temp1.imag+temp2.imag));
-        c[index].imag                           = T(0.5)*( temp1.imag-temp2.imag - T(forward)*(temp1.real-temp2.real));
-        cnyquist[indexneg / size[ndims - 1]].real = T(0.5)*( temp1.real+temp2.real - T(forward)*(temp1.imag+temp2.imag));
-        cnyquist[indexneg / size[ndims - 1]].imag = T(0.5)*( -temp1.imag+temp2.imag - T(forward)*(temp1.real-temp2.real));
+        c[index].real =
+            T(0.5)*( temp1.real+temp2.real
+                + T(forward)*(temp1.imag+temp2.imag));
+        c[index].imag =
+            T(0.5)*( temp1.imag-temp2.imag
+                - T(forward)*(temp1.real-temp2.real));
+        cnyquist[indexneg / size[ndims - 1]].real =
+            T(0.5)*( temp1.real+temp2.real
+                - T(forward)*(temp1.imag+temp2.imag));
+        cnyquist[indexneg / size[ndims - 1]].imag =
+            T(0.5)*( -temp1.imag+temp2.imag
+                - T(forward)*(temp1.real-temp2.real));
 
         // advance multi-index and maintain indexneg
         stepsize = size[ndims - 1];
@@ -198,13 +230,29 @@ inline void fftrn(T f[], T fnyquist[], int ndims, int size[], int forward) {
 // Typed wrappers retained for the call sites inherited from LATTICEEASY.
 
 // FLOAT versions (for GW arrays)
-inline void fftc1f(float* f, int N, int skip, int forward)                    { fftc1<float>(f,N,skip,forward); }
-inline void fftcnf(float* f, int ndims, int size[], int forward)              { fftcn<float>(f,ndims,size,forward); }
-inline void fftr1f(float* f, int N, int forward)                              { fftr1<float>(f,N,forward); }
-inline void fftrnf(float* f, float* fny, int ndims, int size[], int forward)  { fftrn<float>(f,fny,ndims,size,forward); }
+inline void fftc1f(float* f, int N, int skip, int forward) {
+    fftc1<float>(f,N,skip,forward);
+}
+inline void fftcnf(float* f, int ndims, int size[], int forward) {
+    fftcn<float>(f,ndims,size,forward);
+}
+inline void fftr1f(float* f, int N, int forward) {
+    fftr1<float>(f,N,forward);
+}
+inline void fftrnf(float* f, float* fny, int ndims, int size[], int forward) {
+    fftrn<float>(f,fny,ndims,size,forward);
+}
 
 // DOUBLE versions (for scalar field, momentum, etc.)
-inline void fftc1d(double* f, int N, int skip, int forward)                    { fftc1<double>(f,N,skip,forward); }
-inline void fftcnd(double* f, int ndims, int size[], int forward)              { fftcn<double>(f,ndims,size,forward); }
-inline void fftr1d(double* f, int N, int forward)                              { fftr1<double>(f,N,forward); }
-inline void fftrnd(double* f, double* fny, int ndims, int size[], int forward) { fftrn<double>(f,fny,ndims,size,forward); }
+inline void fftc1d(double* f, int N, int skip, int forward) {
+    fftc1<double>(f,N,skip,forward);
+}
+inline void fftcnd(double* f, int ndims, int size[], int forward) {
+    fftcn<double>(f,ndims,size,forward);
+}
+inline void fftr1d(double* f, int N, int forward) {
+    fftr1<double>(f,N,forward);
+}
+inline void fftrnd(double* f, double* fny, int ndims, int size[], int forward) {
+    fftrn<double>(f,fny,ndims,size,forward);
+}

@@ -5,7 +5,6 @@
 // fluctuations for the scalar field, and optional auxiliary systems
 // such as deltaN and tensor perturbations.
 
-
 #include "main.h"
 #include "ffteasy.hpp"
 
@@ -14,7 +13,8 @@ namespace {
 double checked_hubble(double energy_density, const char* context) {
     if (!std::isfinite(energy_density) || !(energy_density > 0.0)) {
         std::fprintf(stderr,
-            "Cannot initialize the Hubble parameter from %s: energy density must be finite and positive (got %.17g).\n",
+            "Cannot initialize the Hubble parameter from %s: energy density must be finite and "
+            "positive (got %.17g).\n",
             context, energy_density);
         std::exit(EXIT_FAILURE);
     }
@@ -184,7 +184,8 @@ void initializef() {
                 pz = k;
                 radius_squared = pw2(px) + pw2(py) + pw2(pz);
                 p2 = spatial::effective_momentum_squared(px, py, pz, dx);
-                set_mode(p2, radius_squared, initial_mass_squared, &f[idx(i,j,2*k)], &fd[idx(i,j,2*k)], 0);
+                set_mode(p2, radius_squared, initial_mass_squared,
+                         &f[idx(i,j,2*k)], &fd[idx(i,j,2*k)], 0);
             }
 
             if (j > N / 2 || (i > N / 2 && (j == 0 || j == N / 2))) {
@@ -192,7 +193,8 @@ void initializef() {
 
                 radius_squared = pw2(px) + pw2(py);
                 p2 = spatial::effective_momentum_squared(px, py, 0, dx);
-                set_mode(p2, radius_squared, initial_mass_squared, &f[idx(i,j,0)], &fd[idx(i,j,0)], 0);
+                set_mode(p2, radius_squared, initial_mass_squared,
+                         &f[idx(i,j,0)], &fd[idx(i,j,0)], 0);
 
                 f[idx(iconj,jconj,0)] = f[idx(i,j,0)];
                 f[idx(iconj,jconj,1)] = -f[idx(i,j,1)];
@@ -201,7 +203,8 @@ void initializef() {
 
                 radius_squared = pw2(px) + pw2(py) + pw2(N / 2);
                 p2 = spatial::effective_momentum_squared(px, py, N / 2, dx);
-                set_mode(p2, radius_squared, initial_mass_squared, &fnyquist_p[i][2*j], &fdnyquist_p[i][2*j], 0);
+                set_mode(p2, radius_squared, initial_mass_squared,
+                         &fnyquist_p[i][2*j], &fdnyquist_p[i][2*j], 0);
 
                 fnyquist_p[iconj][2*jconj]   = fnyquist_p[i][2*j];
                 fnyquist_p[iconj][2*jconj+1] = -fnyquist_p[i][2*j+1];
@@ -210,11 +213,14 @@ void initializef() {
             } else if ((i == 0 || i == N / 2) && (j == 0 || j == N / 2)) {
                 radius_squared = pw2(px) + pw2(py);
                 p2 = spatial::effective_momentum_squared(px, py, 0, dx);
-                if (p2 > 0.0) set_mode(p2, radius_squared, initial_mass_squared, &f[idx(i,j,0)], &fd[idx(i,j,0)], 1);
+                if (p2 > 0.0)
+                    set_mode(p2, radius_squared, initial_mass_squared,
+                             &f[idx(i,j,0)], &fd[idx(i,j,0)], 1);
 
                 radius_squared = pw2(px) + pw2(py) + pw2(N / 2);
                 p2 = spatial::effective_momentum_squared(px, py, N / 2, dx);
-                set_mode(p2, radius_squared, initial_mass_squared, &fnyquist_p[i][2*j], &fdnyquist_p[i][2*j], 1);
+                set_mode(p2, radius_squared, initial_mass_squared,
+                         &fnyquist_p[i][2*j], &fdnyquist_p[i][2*j], 1);
             }
         }
     }
@@ -265,7 +271,8 @@ void initializeN() {
         const double local_potential = potential(f[id]);
         if (!std::isfinite(local_potential) || !(local_potential > 0.0)) {
             std::fprintf(stderr,
-                "Cannot initialize deltaN at site (%d,%d,%d): local potential must be finite and positive (got %.17g).\n",
+                "Cannot initialize deltaN at site (%d,%d,%d): local potential must be finite and "
+                "positive (got %.17g).\n",
                 i, j, k, local_potential);
             std::exit(EXIT_FAILURE);
         }
@@ -277,7 +284,8 @@ void initializeN() {
         if (!std::isfinite(velocity_in_cosmic_time)
             || !std::isfinite(local_energy) || !(local_energy > 0.0)) {
             std::fprintf(stderr,
-                "Cannot initialize deltaN at site (%d,%d,%d): local homogeneous energy and velocity must be finite, with positive energy.\n",
+                "Cannot initialize deltaN at site (%d,%d,%d): local homogeneous energy and "
+                "velocity must be finite, with positive energy.\n",
                 i, j, k);
             std::exit(EXIT_FAILURE);
         }
@@ -286,7 +294,8 @@ void initializeN() {
         if (!std::isfinite(H_lat) || !(H_lat > 0.0)
             || !std::isfinite(velocity_in_efold_time)) {
             std::fprintf(stderr,
-                "Cannot initialize deltaN at site (%d,%d,%d): non-finite local Hubble parameter or e-fold velocity.\n",
+                "Cannot initialize deltaN at site (%d,%d,%d): non-finite local Hubble parameter "
+                "or e-fold velocity.\n",
                 i, j, k);
             std::exit(EXIT_FAILURE);
         }
@@ -311,7 +320,6 @@ void initializeGW() {
 // Initial data of the post-inflationary stage: Phi = 3(1+w)/(5+3w) zeta,
 // Phi' = 0, h_ij = h_ij' = 0, a = 1 (see post_inflation.cpp).
 void initialize_post_inflation() {
-
     t0 = 0.0;
     t = 0.0;
 
@@ -341,13 +349,13 @@ void initialize_post_inflation() {
     {
         fmean += f[idx(i,j,k)];
         fdmean += fd[idx(i,j,k)];
-
     }
     fmean = fmean / static_cast<double>(gridsize);
     fdmean = fdmean / static_cast<double>(gridsize);
     if (!std::isfinite(fmean) || !std::isfinite(fdmean)) {
         std::fprintf(stderr,
-            "Cannot initialize the post-inflationary scalar from non-finite background field averages.\n");
+            "Cannot initialize the post-inflationary scalar from non-finite background field "
+            "averages.\n");
         std::exit(EXIT_FAILURE);
     }
     const double Phi_from_zeta = 3.0 * (1.0 + omega) / (5.0 + 3.0 * omega);
@@ -356,7 +364,8 @@ void initialize_post_inflation() {
         / (ad * std::pow(a, rescale_s - 2.0));
     if (!std::isfinite(mapping_denominator) || mapping_denominator == 0.0) {
         std::fprintf(stderr,
-            "Cannot initialize the post-inflationary scalar: the background field-velocity mapping denominator is zero or non-finite.\n");
+            "Cannot initialize the post-inflationary scalar: the background field-velocity "
+            "mapping denominator is zero or non-finite.\n");
         std::exit(EXIT_FAILURE);
     }
     LOOP f[idx(i,j,k)] = -Phi_from_zeta
