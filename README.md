@@ -244,7 +244,7 @@ The complete module map and modification checklist are provided in [`DEVELOPER_G
 If you modify the evolution modules listed above, keep these invariants unchanged unless you intentionally redesign the algorithm:
 
 - Periodic finite-difference stencils for all lattice derivatives.
-- Leapfrog staggering semantics (half-step synchronization only at output boundaries).
+- Preserve the leapfrog time levels used by each stage and synchronize fields and velocities at the inflation-to-δN handoff.
 - RK45 acceptance logic based on weighted RMS error with `rk45_abs_tol`/`rk45_rel_tol`.
 - Existing output schema (`results/*.dat` and `results/post_inflation/*.dat`) used by analysis scripts.
 
