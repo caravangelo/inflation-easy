@@ -1364,23 +1364,20 @@ void histogramsLOG()
         return;
     }
 
+    bmin = std::numeric_limits<double>::infinity();
+    bmax = -bmin;
     LOOP
     {
-        deltaN[idx(i,j,k)] = 0;
-        if ((1 - eta_log * (f[idx(i,j,k)] - fmean) / factt) > 0)
-            deltaN[idx(i,j,k)] = 1./eta_log * log(1 - eta_log * (f[idx(i,j,k)] - fmean) / factt);
-    }
-
-    bmin = deltaN[idx(0,0,0)];
-    bmax = bmin;
-    LOOP
-    {
-        if (1 - eta_log * (f[idx(i,j,k)] - fmean) / factt > 0)
-        {
-            bmin = (deltaN[idx(i,j,k)] < bmin ? deltaN[idx(i,j,k)] : bmin);
-            bmax = (deltaN[idx(i,j,k)] > bmax ? deltaN[idx(i,j,k)] : bmax);
+        const auto id = idx(i,j,k);
+        const double argument = 1 - eta_log * (f[id] - fmean) / factt;
+        deltaN[id] = 0.0;
+        if (argument > 0.0) {
+            deltaN[id] = 1./eta_log * log(argument);
+            bmin = std::min(bmin, deltaN[id]);
+            bmax = std::max(bmax, deltaN[id]);
         }
     }
+    if (bmin > bmax) bmin = bmax = 0.0;
 
     df = (bmax - bmin) / (double)(nbins);
     if (!std::isfinite(df) || df <= 0.0) df = 1.0;

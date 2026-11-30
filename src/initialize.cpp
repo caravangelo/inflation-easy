@@ -137,6 +137,18 @@ void initialize() {
         exit(1);
     }
 
+#if post_inflation
+    const bool adaptive = post_inflation_integrator == INTEGRATOR_RK45;
+    const double required_step = adaptive ? std::max(1e-16, rk45_min_dt) : dt_post_inflation;
+    const double wave_limit = post_inflation_wave_step_limit();
+    if (!(required_step <= wave_limit)) {
+        std::fprintf(stderr, "Post-inflation %s exceeds the order-%d wave stability limit: %.9g > %.9g (%s).\n",
+                     adaptive ? "rk45_min_dt" : "dt_post_inflation", spatial::order,
+                     required_step, wave_limit, post_inflation_integrator_name());
+        std::exit(EXIT_FAILURE);
+    }
+#endif
+
     printf("Generating initial conditions for new run at t = 0\n");
 
     t0 = 0.0;
