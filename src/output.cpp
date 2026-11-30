@@ -337,13 +337,13 @@ void scale(int flush)
 
     // Output a, H, and adotdot in physical units using rescalings
     fprintf(sf_, "%f %f %e %e\n",
-    t, a,
-    ad * rescale_B * std::pow(a, rescale_s - 2.0),
-    pw2(rescale_B) * std::pow(a, 2.0 * rescale_s - 2.0) *
-    (acceleration + (rescale_s - 1.0) * pw2(ad) / a));
+            t, a,
+            ad * rescale_B * std::pow(a, rescale_s - 2.0),
+            pw2(rescale_B) * std::pow(a, 2.0 * rescale_s - 2.0) *
+                (acceleration + (rescale_s - 1.0) * pw2(ad) / a));
 
     if (flush)
-    fflush(sf_);
+        fflush(sf_);
 }
 
 // Write the scalar power spectrum. If forcing_cutoff is enabled, this routine
@@ -463,104 +463,105 @@ void spectraf()
 
 namespace {
 
-    // Open an output file the first time this routine is called.
-    static inline void open_output_once(FILE *&fp, int &first, const char *relative_path)
-    {
-        if (!first) return;
-        std::snprintf(name_, sizeof(name_), "%s%s", relative_path, ext_);
-        fp = open_output_or_die(name_, mode_);
-        first = 0;
+// Open an output file the first time this routine is called.
+static inline void open_output_once(FILE *&fp, int &first, const char *relative_path)
+{
+    if (!first) return;
+    std::snprintf(name_, sizeof(name_), "%s%s", relative_path, ext_);
+    fp = open_output_or_die(name_, mode_);
+    first = 0;
+}
+
+// Conversion of tensor time-derivative modes to physical units before projection.
+enum class GwScaleMode {
+    None,
+    DoubleThenFloat,
+    FloatMultiply
+};
+
+static inline void load_tensor_component(
+    const std::vector<float> &buf,
+    const float (*nyq)[2 * N],
+    const bool on_nyquist_plane,
+    const int i, const int j2,
+    const size_t idx_mode,
+    const GwScaleMode scale_mode,
+    const double to_phys,
+    float &re, float &im)
+{
+    if (!on_nyquist_plane) {
+        re = buf[idx_mode];
+        im = buf[idx_mode + 1];
+    } else {
+        re = nyq[i][j2];
+        im = nyq[i][j2 + 1];
     }
 
-    // Conversion of tensor time-derivative modes to physical units before projection.
-    enum class GwScaleMode {
-        None,
-        DoubleThenFloat,
-        FloatMultiply
-    };
+    if (scale_mode == GwScaleMode::None) return;
 
-    static inline void load_tensor_component(
-        const std::vector<float> &buf,
-        const float (*nyq)[2 * N],
-        const bool on_nyquist_plane,
-        const int i, const int j2,
-        const size_t idx_mode,
-        const GwScaleMode scale_mode,
-        const double to_phys,
-        float &re, float &im)
-    {
-        if (!on_nyquist_plane) {
-            re = buf[idx_mode];
-            im = buf[idx_mode + 1];
-        } else {
-            re = nyq[i][j2];
-            im = nyq[i][j2 + 1];
-        }
-
-        if (scale_mode == GwScaleMode::None) return;
-
-        if (scale_mode == GwScaleMode::DoubleThenFloat) {
-            re = (float)((double)re * to_phys);
-            im = (float)((double)im * to_phys);
-        } else { // FloatMultiply
-            const float tp = (float)to_phys;
-            re *= tp;
-            im *= tp;
-        }
+    if (scale_mode == GwScaleMode::DoubleThenFloat) {
+        re = (float)((double)re * to_phys);
+        im = (float)((double)im * to_phys);
+    } else { // FloatMultiply
+        const float tp = (float)to_phys;
+        re *= tp;
+        im *= tp;
     }
+}
 
-    // Isotropically binned TT-projected spectrum over the shared output-shell range.
-    // Output columns: comoving effective momentum (in reduced Planck units),
-    // number of modes, and spectrum.
-    //
-    // For each mode: form the complex symmetric matrix h_lm(k) from the FFTs of
-    // the six components, project h^TT = P h P - (1/2) P Tr(P h) with
-    // P_ij = delta_ij - khat_i khat_j built from k_eff (the paper's Lambda
-    // projector), and accumulate sum_ij |h^TT_ij|^2. The factor 1/2 in norm1
-    // converts this polarization sum to the per-polarization P_h defined by
-    // <h^TT_ij h^TT_ij> = (2 pi)^3 delta(k + k') 2 P_h.
-    static void write_gw_spectrum_impl(
-        FILE *out,
-        std::vector<float> (&h)[6],
-        float (*hnyq)[N][2 * N],
-        const GwScaleMode scale_mode,
-        const double to_phys)
-    {
-        const int numbins = (int)(std::sqrt(3.0) * (N/2)) + 1;
+// Isotropically binned TT-projected spectrum over the shared output-shell range.
+// Output columns: comoving effective momentum (in reduced Planck units),
+// number of modes, and spectrum.
+//
+// For each mode: form the complex symmetric matrix h_lm(k) from the FFTs of
+// the six components, project h^TT = P h P - (1/2) P Tr(P h) with
+// P_ij = delta_ij - khat_i khat_j built from k_eff (the paper's Lambda
+// projector), and accumulate sum_ij |h^TT_ij|^2. The factor 1/2 in norm1
+// converts this polarization sum to the per-polarization P_h defined by
+// <h^TT_ij h^TT_ij> = (2 pi)^3 delta(k + k') 2 P_h.
+static void write_gw_spectrum_impl(
+    FILE *out,
+    std::vector<float> (&h)[6],
+    float (*hnyq)[N][2 * N],
+    const GwScaleMode scale_mode,
+    const double to_phys)
+{
+    const int numbins = (int)(std::sqrt(3.0) * (N/2)) + 1;
 
-        std::vector<int>   numpoints(numbins, 0);
-        std::vector<float> p(numbins, 0.f), f2(numbins, 0.f);
-        const std::vector<double>& bin_centers = effective_k_bin_centers();
-        for (int i = 0; i < numbins; ++i) p[i] = static_cast<float>(bin_centers[i]);
+    std::vector<int>   numpoints(numbins, 0);
+    std::vector<float> p(numbins, 0.f), f2(numbins, 0.f);
+    const std::vector<double>& bin_centers = effective_k_bin_centers();
+    for (int i = 0; i < numbins; ++i) p[i] = static_cast<float>(bin_centers[i]);
 
-        int arraysize[] = {N, N, N};
-        for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, 1);
+    int arraysize[] = {N, N, N};
+    for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, 1);
 
-        // A self-conjugate Nyquist component has no unambiguous sign for the
-        // real projector momentum. Modes containing one are retained only as
-        // convention-dependent UV diagnostics; see DEVELOPER_GUIDE.md.
-        for (int i = 0; i < N; ++i) {
-            int px = spatial::signed_mode(i);
-            for (int j = 0; j < N; ++j) {
-                int py = spatial::signed_mode(j);
+    // A self-conjugate Nyquist component has no unambiguous sign for the
+    // real projector momentum. Modes containing one are retained only as
+    // convention-dependent UV diagnostics; see DEVELOPER_GUIDE.md.
+    for (int i = 0; i < N; ++i) {
+        int px = spatial::signed_mode(i);
+        for (int j = 0; j < N; ++j) {
+            int py = spatial::signed_mode(j);
 
-                // Interior r2c modes: 1 <= k < N/2 (count conjugate partner with weight 2).
-                for (int k = 1; k < N/2; ++k) {
-                    int pz = k;
+            // Interior r2c modes: 1 <= k < N/2 (count conjugate partner with weight 2).
+            for (int k = 1; k < N/2; ++k) {
+                int pz = k;
 
-                    float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
-                    float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
-                    float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
-                    float kt2 = kx*kx + ky*ky + kz*kz;
-                    if (kt2 == 0.f) continue;
+                float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
+                float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
+                float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
+                float kt2 = kx*kx + ky*ky + kz*kz;
+                if (kt2 == 0.f) continue;
 
-                    int bin = spatial::shell_index(px, py, pz);
-                    if (bin >= numbins) continue;
+                int bin = spatial::shell_index(px, py, pz);
+                if (bin >= numbins) continue;
 
-                    size_t idx_mode = idx(i, j, 2*k);
+                size_t idx_mode = idx(i, j, 2*k);
 
-                    float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
-                    for (int l = 0; l < 3; ++l) for (int m = l; m < 3; ++m) {
+                float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
+                for (int l = 0; l < 3; ++l)
+                    for (int m = l; m < 3; ++m) {
                         int comp = sym_idx(l, m);
                         float re, im;
                         load_tensor_component(h[comp], hnyq[comp], false,
@@ -569,60 +570,66 @@ namespace {
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
                     }
 
-                    float inv = 1.0f / std::sqrt(kt2);
-                    float kh[3] = {kx*inv, ky*inv, kz*inv};
+                float inv = 1.0f / std::sqrt(kt2);
+                float kh[3] = {kx*inv, ky*inv, kz*inv};
 
-                    float P[3][3];
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b)
+                float P[3][3];
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b)
                         P[a][b] = (a == b ? 1.f : 0.f) - kh[a]*kh[b];
 
-                    float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
-                    float T_re = 0.f, T_im = 0.f;
+                float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
+                float T_re = 0.f, T_im = 0.f;
 
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) {
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b) {
                         float r = 0.f, im = 0.f;
-                        for (int l = 0; l < 3; ++l) for (int m = 0; m < 3; ++m) {
-                            float pal = P[a][l], pbm = P[b][m];
-                            r  += pal * C_re[l][m] * pbm;
-                            im += pal * C_im[l][m] * pbm;
-                        }
+                        for (int l = 0; l < 3; ++l)
+                            for (int m = 0; m < 3; ++m) {
+                                float pal = P[a][l], pbm = P[b][m];
+                                r  += pal * C_re[l][m] * pbm;
+                                im += pal * C_im[l][m] * pbm;
+                            }
                         A_re[a][b] = r; A_im[a][b] = im;
                     }
 
-                    for (int l = 0; l < 3; ++l) for (int m = 0; m < 3; ++m) {
+                for (int l = 0; l < 3; ++l)
+                    for (int m = 0; m < 3; ++m) {
                         T_re += P[l][m] * C_re[l][m];
                         T_im += P[l][m] * C_im[l][m];
                     }
 
-                    float fp2 = 0.f;
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) {
+                float fp2 = 0.f;
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b) {
                         float Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
                         float Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
                         fp2 += Xr*Xr + Xi*Xi;
                     }
 
-                    numpoints[bin] += 2;
-                    f2[bin] += 2.f * fp2;
-                }
+                numpoints[bin] += 2;
+                f2[bin] += 2.f * fp2;
+            }
 
-                // Special modes: k = 0 and k = N/2 (Nyquist plane). Use pz = +N/2 for k = N/2.
-                for (int kk = 0; kk <= 1; ++kk) {
-                    int k  = kk * (N/2);
-                    int pz = k;
+            // Special modes: k = 0 and k = N/2 (Nyquist plane). Use pz = +N/2 for k = N/2.
+            for (int kk = 0; kk <= 1; ++kk) {
+                int k  = kk * (N/2);
+                int pz = k;
 
-                    float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
-                    float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
-                    float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
-                    float kt2 = kx*kx + ky*ky + kz*kz;
-                    if (kt2 == 0.f) continue;
+                float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
+                float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
+                float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
+                float kt2 = kx*kx + ky*ky + kz*kz;
+                if (kt2 == 0.f) continue;
 
-                    int bin = spatial::shell_index(px, py, pz);
-                    if (bin >= numbins) continue;
+                int bin = spatial::shell_index(px, py, pz);
+                if (bin >= numbins) continue;
 
-                    const int j2 = 2*j;
+                const int j2 = 2*j;
 
-                    float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
-                    for (int l = 0; l < 3; ++l) for (int m = l; m < 3; ++m) {
+                float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
+                for (int l = 0; l < 3; ++l)
+                    for (int m = l; m < 3; ++m) {
                         int comp = sym_idx(l, m);
                         float re, im;
                         if (k == 0) {
@@ -636,54 +643,59 @@ namespace {
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
                     }
 
-                    float inv = 1.0f / std::sqrt(kt2);
-                    float kh[3] = {kx*inv, ky*inv, kz*inv};
+                float inv = 1.0f / std::sqrt(kt2);
+                float kh[3] = {kx*inv, ky*inv, kz*inv};
 
-                    float P[3][3];
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b)
+                float P[3][3];
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b)
                         P[a][b] = (a == b ? 1.f : 0.f) - kh[a]*kh[b];
 
-                    float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
-                    float T_re = 0.f, T_im = 0.f;
+                float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
+                float T_re = 0.f, T_im = 0.f;
 
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) {
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b) {
                         float r = 0.f, im = 0.f;
-                        for (int l = 0; l < 3; ++l) for (int m = 0; m < 3; ++m) {
-                            float pal = P[a][l], pbm = P[b][m];
-                            r  += pal * C_re[l][m] * pbm;
-                            im += pal * C_im[l][m] * pbm;
-                        }
+                        for (int l = 0; l < 3; ++l)
+                            for (int m = 0; m < 3; ++m) {
+                                float pal = P[a][l], pbm = P[b][m];
+                                r  += pal * C_re[l][m] * pbm;
+                                im += pal * C_im[l][m] * pbm;
+                            }
                         A_re[a][b] = r; A_im[a][b] = im;
                     }
 
-                    for (int l = 0; l < 3; ++l) for (int m = 0; m < 3; ++m) {
+                for (int l = 0; l < 3; ++l)
+                    for (int m = 0; m < 3; ++m) {
                         T_re += P[l][m] * C_re[l][m];
                         T_im += P[l][m] * C_im[l][m];
                     }
 
-                    float fp2 = 0.f;
-                    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) {
+                float fp2 = 0.f;
+                for (int a = 0; a < 3; ++a)
+                    for (int b = 0; b < 3; ++b) {
                         float Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
                         float Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
                         fp2 += Xr*Xr + Xi*Xi;
                     }
 
-                    numpoints[bin] += 1;
-                    f2[bin] += fp2;
-                }
+                numpoints[bin] += 1;
+                f2[bin] += fp2;
             }
         }
-
-        for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, -1);
-
-        const float norm1 = 0.5f * std::pow(L / rescale_B, 3) / std::pow((float)N, 6);
-        for (int i = 0; i < numbins; ++i) {
-            if (numpoints[i] > 0) f2[i] /= (float)numpoints[i];
-            std::fprintf(out, "%e %d %e\n", p[i], numpoints[i], norm1 * f2[i]);
-        }
-        std::fprintf(out, "\n");
-        std::fflush(out);
     }
+
+    for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, -1);
+
+    const float norm1 = 0.5f * std::pow(L / rescale_B, 3) / std::pow((float)N, 6);
+    for (int i = 0; i < numbins; ++i) {
+        if (numpoints[i] > 0) f2[i] /= (float)numpoints[i];
+        std::fprintf(out, "%e %d %e\n", p[i], numpoints[i], norm1 * f2[i]);
+    }
+    std::fprintf(out, "\n");
+    std::fflush(out);
+}
 
 } // anonymous namespace
 
@@ -774,12 +786,12 @@ void bispectraf()
     double kf;
 
     LOOP
-    mean += f[idx(i,j,k)];
+        mean += f[idx(i,j,k)];
 
     mean = mean/(double)gridsize;
 
     LOOP
-    f[idx(i,j,k)] -= mean;
+        f[idx(i,j,k)] -= mean;
 
     static int first=1;
     if(first) // Open output files
@@ -807,66 +819,77 @@ void bispectraf()
     for(k=0;k<numbins;k++)
     {
         kf = (double)k;
-        for(i1=0;i1<N;i1++) for(j1=0;j1<N;j1++)
-        {//for1
-            px1=(i1<=N/2 ? i1 : i1-N);
-            py1=(j1<=N/2 ? j1 : j1-N);
-            pzaus1 = pw2(kf)-pw2(px1)-pw2(py1);
-            if(pzaus1>=0)
-            for(k1=(int)std::round(std::sqrt(pzaus1))-1; k1 < (int)std::round(std::sqrt(pzaus1))+2; k1++)
-            if(std::abs(std::sqrt(pw2(px1)+pw2(py1)+pw2((double)k1))-kf) < 1.5 && k1 <= N/2 && k1 >= 0)
-            for(i2=0;i2<N;i2++) for(j2=0;j2<N;j2++)
-            {//for2
-                px2=(i2<=N/2 ? i2 : i2-N);
-                py2=(j2<=N/2 ? j2 : j2-N);
-                pzaus2 = pw2(kf)-pw2(px2)-pw2(py2);
-                if(pzaus2>=0)
-                for(k2=(int)std::round(std::sqrt(pzaus2))-1; k2 < (int)std::round(std::sqrt(pzaus2))+2; k2++)
-                if(std::abs(std::sqrt(pw2(px2)+pw2(py2)+pw2((double)k2))-kf) < 1.5 && k2 <= N/2 && k2 >= 0)
-                {//if triangleapprox2
-                    px3 = px1 + px2;
-                    py3 = py1 + py2;
-                    k3  = k1 + k2;
+        for(i1=0;i1<N;i1++)
+            for(j1=0;j1<N;j1++)
+            {//for1
+                px1=(i1<=N/2 ? i1 : i1-N);
+                py1=(j1<=N/2 ? j1 : j1-N);
+                pzaus1 = pw2(kf)-pw2(px1)-pw2(py1);
+                if(pzaus1>=0)
+                    for(k1=(int)std::round(std::sqrt(pzaus1))-1; k1 < (int)std::round(std::sqrt(pzaus1))+2; k1++)
+                        if(std::abs(std::sqrt(pw2(px1)+pw2(py1)+pw2((double)k1))-kf) < 1.5 && k1 <= N/2 && k1 >= 0)
+                            for(i2=0;i2<N;i2++)
+                                for(j2=0;j2<N;j2++)
+                                {//for2
+                                    px2=(i2<=N/2 ? i2 : i2-N);
+                                    py2=(j2<=N/2 ? j2 : j2-N);
+                                    pzaus2 = pw2(kf)-pw2(px2)-pw2(py2);
+                                    if(pzaus2>=0)
+                                        for(k2=(int)std::round(std::sqrt(pzaus2))-1;
+                                            k2 < (int)std::round(std::sqrt(pzaus2))+2; k2++)
+                                            if(std::abs(std::sqrt(pw2(px2)+pw2(py2)+pw2((double)k2))-kf) < 1.5
+                                                && k2 <= N/2 && k2 >= 0)
+                                            {//if triangleapprox2
+                                                px3 = px1 + px2;
+                                                py3 = py1 + py2;
+                                                k3  = k1 + k2;
 
-                    if(px3 <= N/2 && px3 > -N/2  && py3 <= N/2 && py3 > -N/2)
-                    {//if in lattice
-                        i3=(px3>=0 ? px3 : px3+N);
-                        j3=(py3>=0 ? py3 : py3+N);
-                        if(std::abs(std::sqrt(pw2(px3)+pw2(py3)+pw2((double)k3))-kf)< 1.5 && k3 <= N/2)
-                        {
-                            load_mode(i1, j1, k1, false, f1r, f1i);
-                            load_mode(i2, j2, k2, false, f2r, f2i);
-                            load_mode(i3, j3, k3, false, f3r, f3i);
-                            counts = 1.;
-                            if(k1 != (int)N/2 && k2 != (int)N/2 && (k1 != 0 || k2 != 0))
-                            counts = 2.;
+                                                if(px3 <= N/2 && px3 > -N/2  && py3 <= N/2 && py3 > -N/2)
+                                                {//if in lattice
+                                                    i3=(px3>=0 ? px3 : px3+N);
+                                                    j3=(py3>=0 ? py3 : py3+N);
+                                                    if(std::abs(std::sqrt(pw2(px3)+pw2(py3)+pw2((double)k3))-kf)< 1.5
+                                                        && k3 <= N/2)
+                                                    {
+                                                        load_mode(i1, j1, k1, false, f1r, f1i);
+                                                        load_mode(i2, j2, k2, false, f2r, f2i);
+                                                        load_mode(i3, j3, k3, false, f3r, f3i);
+                                                        counts = 1.;
+                                                        if(k1 != (int)N/2 && k2 != (int)N/2 && (k1 != 0 || k2 != 0))
+                                                            counts = 2.;
 
-                            numpoints[k] += (int)counts;
-                            bisreal[k] += counts*(f1r*f2r*f3r - f1i*f2i*f3r + f1i*f2r*f3i + f2i*f1r*f3i);
-                            bisimag[k] += counts*(-f1r*f2r*f3i + f1i*f2i*f3i + f1i*f2r*f3r + f2i*f1r*f3r);
-                        }
-                        if(k1 != 0 && k2!= 0)
-                        {
-                            k3 = k1-k2;
-                            if(k3>=0)
-                            if(std::abs(std::sqrt(pw2(px3)+pw2(py3)+pw2((double)k3))-kf) < 1.5 && k3 <= N/2)
-                            {
-                                i2n=(-px2 >=0 ? -px2 : -px2+N);
-                                j2n=(-py2 >=0 ? -py2 : -py2+N);
+                                                        numpoints[k] += (int)counts;
+                                                        bisreal[k] += counts*(f1r*f2r*f3r - f1i*f2i*f3r
+                                                            + f1i*f2r*f3i + f2i*f1r*f3i);
+                                                        bisimag[k] += counts*(-f1r*f2r*f3i
+                                                            + f1i*f2i*f3i + f1i*f2r*f3r + f2i*f1r*f3r);
+                                                    }
+                                                    if(k1 != 0 && k2!= 0)
+                                                    {
+                                                        k3 = k1-k2;
+                                                        if(k3>=0)
+                                                            if(std::abs(std::sqrt(pw2(px3)+pw2(py3)+pw2((double)k3))-kf)
+                                                                < 1.5
+                                                                && k3 <= N/2)
+                                                            {
+                                                                i2n=(-px2 >=0 ? -px2 : -px2+N);
+                                                                j2n=(-py2 >=0 ? -py2 : -py2+N);
 
-                                load_mode(i1, j1, k1, false, f1r, f1i);
-                                load_mode(i2n, j2n, k2, true, f2r, f2i);
-                                load_mode(i3, j3, k3, false, f3r, f3i);
+                                                                load_mode(i1, j1, k1, false, f1r, f1i);
+                                                                load_mode(i2n, j2n, k2, true, f2r, f2i);
+                                                                load_mode(i3, j3, k3, false, f3r, f3i);
 
-                                numpoints[k] += 2;
-                                bisreal[k] += 2.0*(f1r*f2r*f3r - f1i*f2i*f3r + f1i*f2r*f3i + f2i*f1r*f3i);
-                                bisimag[k] += 2.0*(-f1r*f2r*f3i + f1i*f2i*f3i + f1i*f2r*f3r + f2i*f1r*f3r);
-                            }
-                        }
-                    } // if in lattice
-                } // if triangleapprox2
-            } // for2
-        } // for1
+                                                                numpoints[k] += 2;
+                                                                bisreal[k] += 2.0*(f1r*f2r*f3r - f1i*f2i*f3r
+                                                                    + f1i*f2r*f3i + f2i*f1r*f3i);
+                                                                bisimag[k] += 2.0*(-f1r*f2r*f3i
+                                                                    + f1i*f2i*f3i + f1i*f2r*f3r + f2i*f1r*f3r);
+                                                            }
+                                                    }
+                                                } // if in lattice
+                                            } // if triangleapprox2
+                                } // for2
+            } // for1
     } // for k
 
     for(k=0;k<numbins;k++)
@@ -877,13 +900,13 @@ void bispectraf()
         }
 
         fprintf(bispectra_,"%e %d %e %e\n",
-        momenta[k],numpoints[k],norm1*bisreal[k],norm1*bisimag[k]);
+                momenta[k],numpoints[k],norm1*bisreal[k],norm1*bisimag[k]);
     }
 
     fftrnd(f.data(), (double *)fnyquist_p, 3, arraysize, -1);
 
     LOOP
-    f[idx(i,j,k)] += mean;
+        f[idx(i,j,k)] += mean;
 
     fprintf(bispectra_,"\n");
     fflush(bispectra_);
@@ -904,10 +927,12 @@ void box()
         first=0;
     }
 
-    for(i=0;i<N;i++) for(j=0;j<N;j++) for(k=0;k<N;k++)
-    {
-        fprintf(box_,"%.17g\n",f[idx(i,j,k)]);
-    }
+    for(i=0;i<N;i++)
+        for(j=0;j<N;j++)
+            for(k=0;k<N;k++)
+            {
+                fprintf(box_,"%.17g\n",f[idx(i,j,k)]);
+            }
     fprintf(box_,"\n");
     fflush(box_);
 }
@@ -927,10 +952,11 @@ void box2d()
         first=0;
     }
 
-    for(j=0;j<N;j++) for(k=0;k<N;k++)
-    {
-        fprintf(snapshots_2d_phi_,"%.17g\n",f[idx(i,j,k)]);
-    }
+    for(j=0;j<N;j++)
+        for(k=0;k<N;k++)
+        {
+            fprintf(snapshots_2d_phi_,"%.17g\n",f[idx(i,j,k)]);
+        }
     fprintf(snapshots_2d_phi_,"\n");
     fflush(snapshots_2d_phi_);
 }
@@ -950,11 +976,12 @@ void box2dot()
         first=0;
     }
 
-    for(j=0;j<N;j++) for(k=0;k<N;k++)
-    {
-        fprintf(snapshots_2d_phidot_, "%.17g\n",
-                fd[idx(i,j,k)] * rescale_B * std::pow(a, rescale_s - 1.0));
-    }
+    for(j=0;j<N;j++)
+        for(k=0;k<N;k++)
+        {
+            fprintf(snapshots_2d_phidot_, "%.17g\n",
+                    fd[idx(i,j,k)] * rescale_B * std::pow(a, rescale_s - 1.0));
+        }
     fprintf(snapshots_2d_phidot_,"\n");
     fflush(snapshots_2d_phidot_);
 }
@@ -1003,7 +1030,7 @@ void energy()
     // Friedmann check: 3 a^(2s-4) a'^2 / rho~ = 3 H^2/rho, equal to 1 for an
     // exact solution.
     fprintf(conservation_, "%e %e %e\n",
-    t, a, 3.0 * std::pow(a, 2.0 * rescale_s - 4.0) * pw2(ad) / (totalE));
+            t, a, 3.0 * std::pow(a, 2.0 * rescale_s - 4.0) * pw2(ad) / (totalE));
     fflush(conservation_);
 }
 
@@ -1024,7 +1051,7 @@ void readable_time(int t, FILE *info_)
         fprintf(info_, "%d days", t / tdays);
         t = t % tdays;
         if (t > 0)
-        fprintf(info_, ", ");
+            fprintf(info_, ", ");
     }
     // Hours
     if (t > thours)
@@ -1032,7 +1059,7 @@ void readable_time(int t, FILE *info_)
         fprintf(info_, "%d hours", t / thours);
         t = t % thours;
         if (t > 0)
-        fprintf(info_, ", ");
+            fprintf(info_, ", ");
     }
     // Minutes
     if (t > tminutes)
@@ -1040,11 +1067,11 @@ void readable_time(int t, FILE *info_)
         fprintf(info_, "%d minutes", t / tminutes);
         t = t % tminutes;
         if (t > 0)
-        fprintf(info_, ", ");
+            fprintf(info_, ", ");
     }
     // Seconds
     if (t > 0)
-    fprintf(info_, "%d seconds", t);
+        fprintf(info_, "%d seconds", t);
 
     fprintf(info_, "\n");
     return;
@@ -1099,7 +1126,7 @@ void histograms()
     {
         binnum = (int)((f[idx(i,j,k)] - bmin) / df); // Find index of bin for each value
         if (f[idx(i,j,k)] == bmax) // The maximal field value is at the top of the highest bin
-        binnum = nbins - 1;
+            binnum = nbins - 1;
         if (binnum >= 0 && binnum < nbins) // Increment frequency in the appropriate bin
         {
             binfreq[binnum]++;
@@ -1110,7 +1137,7 @@ void histograms()
     // Output results
     if (numpts == 0) numpts = 1;
     for (i = 0; i < nbins; i++)
-    fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts); // Output bin frequency
+        fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts); // Output bin frequency
     fprintf(histogram_, "\n"); // Stick a blank line between times to make the file more readable
     fflush(histogram_);
     fprintf(histogramtimes_, " %e %e", bmin, df); // Output the starting point and stepsize
@@ -1164,11 +1191,11 @@ void boxN()
     }
 
     for (i = 0; i < N; i++)
-    for (j = 0; j < N; j++)
-    for (k = 0; k < N; k++)
-    {
-        fprintf(boxN_, "%.17g\n", deltaN[idx(i,j,k)]);
-    }
+        for (j = 0; j < N; j++)
+            for (k = 0; k < N; k++)
+            {
+                fprintf(boxN_, "%.17g\n", deltaN[idx(i,j,k)]);
+            }
     fprintf(boxN_, "\n");
     fflush(boxN_);
 }
@@ -1188,10 +1215,10 @@ void box2dN()
     }
 
     for (j = 0; j < N; j++)
-    for (k = 0; k < N; k++)
-    {
-        fprintf(snapshots_2d_deltaN_, "%.17g\n", deltaN[idx(i,j,k)]);
-    }
+        for (k = 0; k < N; k++)
+        {
+            fprintf(snapshots_2d_deltaN_, "%.17g\n", deltaN[idx(i,j,k)]);
+        }
     fprintf(snapshots_2d_deltaN_, "\n");
     fflush(snapshots_2d_deltaN_);
 }
@@ -1238,8 +1265,8 @@ void histogramsN(const std::vector<unsigned char>& completed)
     for (std::size_t id = 0; id < deltaN.size(); ++id) {
         if (!completed[id]) continue;
         binnum = single_value_histogram
-            ? nbins - 1
-            : (int)((deltaN[id] - bmin) / df);
+                     ? nbins - 1
+                     : (int)((deltaN[id] - bmin) / df);
         if (deltaN[id] == bmax) binnum = nbins - 1;
         if (binnum >= 0 && binnum < nbins)
         {
@@ -1255,7 +1282,7 @@ void histogramsN(const std::vector<unsigned char>& completed)
     }
 
     for (int i = 0; i < nbins; i++)
-    fprintf(histogramN_, "%e\n", binfreq[i] / (double)numpts);
+        fprintf(histogramN_, "%e\n", binfreq[i] / (double)numpts);
     fprintf(histogramN_, "\n");
     fflush(histogramN_);
 
@@ -1341,7 +1368,7 @@ void histogramsLOG()
     {
         deltaN[idx(i,j,k)] = 0;
         if ((1 - eta_log * (f[idx(i,j,k)] - fmean) / factt) > 0)
-        deltaN[idx(i,j,k)] = 1./eta_log * log(1 - eta_log * (f[idx(i,j,k)] - fmean) / factt);
+            deltaN[idx(i,j,k)] = 1./eta_log * log(1 - eta_log * (f[idx(i,j,k)] - fmean) / factt);
     }
 
     bmin = deltaN[idx(0,0,0)];
@@ -1368,7 +1395,7 @@ void histogramsLOG()
         {
             binnum = (int)((deltaN[idx(i,j,k)] - bmin) / df);
             if (deltaN[idx(i,j,k)] == bmax)
-            binnum = nbins - 1;
+                binnum = nbins - 1;
             if (binnum >= 0 && binnum < nbins)
             {
                 binfreq[binnum]++;
@@ -1379,7 +1406,7 @@ void histogramsLOG()
 
     if (numpts == 0) numpts = 1;
     for (i = 0; i < nbins; i++)
-    fprintf(histogramLOG_, "%e\n", binfreq[i] / (double)numpts);
+        fprintf(histogramLOG_, "%e\n", binfreq[i] / (double)numpts);
     fprintf(histogramLOG_, "\n");
     fflush(histogramLOG_);
 
@@ -1474,14 +1501,14 @@ void save(int infrequent, double field_time_offset)
     if (infrequent)
     {
         if (output_box3D)
-        box();
+            box();
         if (output_box2D)
         {
             box2d();
             box2dot();
         }
         if (output_energy)
-        energy();
+            energy();
         if (output_spectra)
         {
             spectraf();
@@ -1491,7 +1518,7 @@ void save(int infrequent, double field_time_offset)
 #endif
         }
         if (output_histogram)
-        histograms();
+            histograms();
     }
 
     if (field_time_offset != 0.0)
@@ -1503,7 +1530,7 @@ void save_last()
 {
     get_modes();
     if (output_bispectrum)
-    bispectraf();
+        bispectraf();
 
 #if perform_deltaN
     if (output_LOG)
@@ -1633,10 +1660,10 @@ void saveN(FILE* output_log)
     histogramsN(completed);
 
     if (output_box2D)
-    box2dN();
+        box2dN();
 
     if (output_spectra)
-    spectraN();
+        spectraN();
 
 #if post_inflation
     if (incomplete > 0)
@@ -1742,13 +1769,13 @@ void scale_post_inflation(int flush)
 
     // Output a, H, and adotdot in physical units using rescalings
     fprintf(sf_, "%f %f %e %e\n",
-    t, a,
-    ad * rescale_B * pow(a, rescale_s - 2.),
-    pw2(rescale_B) * pow(a, 2. * rescale_s - 2.) *
-    (acceleration + (rescale_s - 1.) * pw2(ad) / a));
+            t, a,
+            ad * rescale_B * pow(a, rescale_s - 2.),
+            pw2(rescale_B) * pow(a, 2. * rescale_s - 2.) *
+                (acceleration + (rescale_s - 1.) * pw2(ad) / a));
 
     if (flush)
-    fflush(sf_);
+        fflush(sf_);
 }
 
 // Write the post-inflationary scalar spectrum and apply the optional live cutoff.
@@ -1902,7 +1929,7 @@ void histograms_post_inflation()
     {
         binnum = (int)((f[idx(i,j,k)] - bmin) / df); // Find index of bin for each value
         if (f[idx(i,j,k)] == bmax) // The maximal field value is at the top of the highest bin
-        binnum = nbins - 1;
+            binnum = nbins - 1;
         if (binnum >= 0 && binnum < nbins) // Increment frequency in the appropriate bin
         {
             binfreq[binnum]++;
@@ -1913,8 +1940,8 @@ void histograms_post_inflation()
     // Output results
     if (numpts == 0) numpts = 1;
     for (i = 0; i < nbins; i++)
-    // Output bin frequency normalized so the total equals 1
-    fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts);
+        // Output bin frequency normalized so the total equals 1
+        fprintf(histogram_, "%e\n", binfreq[i] / (double)numpts);
     fprintf(histogram_, "\n"); // Stick a blank line between times to make the file more readable
     fflush(histogram_);
     // Output the starting point and stepsize for the bins at each time
@@ -1929,7 +1956,7 @@ void save_post_inflation(int infrequent)
 {
     // Synchronize field values and derivatives
     if (post_inflation_uses_staggered_derivatives() && t > 0.)
-    apply_leapfrog_drift(-.5 * dt_post_inflation);
+        apply_leapfrog_drift(-.5 * dt_post_inflation);
 
     meansvars_post_inflation(infrequent);
     scale_post_inflation(infrequent);
@@ -1946,12 +1973,12 @@ void save_post_inflation(int infrequent)
 #endif
         }
         if (output_histogram)
-        histograms_post_inflation();
+            histograms_post_inflation();
     }
 
     // Desynchronize field values and derivatives
     if (post_inflation_uses_staggered_derivatives() && t > 0.)
-    apply_leapfrog_drift(.5 * dt_post_inflation);
+        apply_leapfrog_drift(.5 * dt_post_inflation);
 }
 
 #endif

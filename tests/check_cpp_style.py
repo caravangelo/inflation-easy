@@ -1,4 +1,4 @@
-"""Check the C++ line-length ceiling and blank-line spacing."""
+"""Check the C++ line-length ceiling, indentation tabs, and blank-line spacing."""
 
 from pathlib import Path
 import sys
@@ -15,6 +15,9 @@ def main():
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 width = len(line.expandtabs(4))
                 blank = not line.strip()
+                if "\t" in line[:len(line) - len(line.lstrip())]:
+                    print(f"{path.relative_to(root)}:{number}: use spaces for indentation")
+                    passed = False
                 if width > 120:
                     print(f"{path.relative_to(root)}:{number}: {width} columns (maximum 120)")
                     passed = False

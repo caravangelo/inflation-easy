@@ -335,7 +335,7 @@ void initialize_post_inflation() {
     // zeta = N - <N> from the deltaN stage.
     double Nmean = 0.;
     LOOP
-    Nmean += deltaN[idx(i,j,k)];
+        Nmean += deltaN[idx(i,j,k)];
     Nmean = Nmean / static_cast<double>(gridsize);
     const double Phi_from_zeta = 3.0 * (1.0 + omega) / (5.0 + 3.0 * omega);
     LOOP f[idx(i,j,k)] = Phi_from_zeta * (deltaN[idx(i,j,k)] - Nmean);

@@ -160,65 +160,65 @@ void apply_post_inflation_leapfrog_kick(double step_size) {
 #pragma omp parallel for collapse(3)
 #endif
     for (int i=0; i<N; ++i)
-    for (int j=0; j<N; ++j)
-    for (int k=0; k<N; ++k) {
-        const size_t id = idx(i,j,k);
+        for (int j=0; j<N; ++j)
+            for (int k=0; k<N; ++k) {
+                const size_t id = idx(i,j,k);
 
-        // Build derivatives once per site and reuse them for all components.
-        TensorSourceDerivatives derivatives;
-        compute_tensor_source_derivatives(i, j, k, derivatives);
+                // Build derivatives once per site and reuse them for all components.
+                TensorSourceDerivatives derivatives;
+                compute_tensor_source_derivatives(i, j, k, derivatives);
 
-        // source_ij = -S_ij = 4 Phi d_i d_j Phi + 2 d_i Phi d_j Phi
-        //                     - 4/(3(1+w)) d_i U d_j U   (unprojected).
-        const double newtonian_potential = derivatives.newtonian_potential;
+                // source_ij = -S_ij = 4 Phi d_i d_j Phi + 2 d_i Phi d_j Phi
+                //                     - 4/(3(1+w)) d_i U d_j U   (unprojected).
+                const double newtonian_potential = derivatives.newtonian_potential;
 
-        const double gx = derivatives.potential_gradient[0];
-        const double gy = derivatives.potential_gradient[1];
-        const double gz = derivatives.potential_gradient[2];
+                const double gx = derivatives.potential_gradient[0];
+                const double gy = derivatives.potential_gradient[1];
+                const double gz = derivatives.potential_gradient[2];
 
-        // Gradient of U = Phi'/H~ + Phi.
-        const double grad_u_x =
-            derivatives.velocity_gradient[0] * inverse_code_hubble + gx;
-        const double grad_u_y =
-            derivatives.velocity_gradient[1] * inverse_code_hubble + gy;
-        const double grad_u_z =
-            derivatives.velocity_gradient[2] * inverse_code_hubble + gz;
+                // Gradient of U = Phi'/H~ + Phi.
+                const double grad_u_x =
+                    derivatives.velocity_gradient[0] * inverse_code_hubble + gx;
+                const double grad_u_y =
+                    derivatives.velocity_gradient[1] * inverse_code_hubble + gy;
+                const double grad_u_z =
+                    derivatives.velocity_gradient[2] * inverse_code_hubble + gz;
 
-        // Hessian packing is [xx, yy, zz, xy, xz, yz]
-        const double hessian_xx = derivatives.potential_hessian[0];
-        const double hessian_yy = derivatives.potential_hessian[1];
-        const double hessian_zz = derivatives.potential_hessian[2];
-        const double hessian_xy = derivatives.potential_hessian[3];
-        const double hessian_xz = derivatives.potential_hessian[4];
-        const double hessian_yz = derivatives.potential_hessian[5];
+                // Hessian packing is [xx, yy, zz, xy, xz, yz]
+                const double hessian_xx = derivatives.potential_hessian[0];
+                const double hessian_yy = derivatives.potential_hessian[1];
+                const double hessian_zz = derivatives.potential_hessian[2];
+                const double hessian_xy = derivatives.potential_hessian[3];
+                const double hessian_xz = derivatives.potential_hessian[4];
+                const double hessian_yz = derivatives.potential_hessian[5];
 
-        const double source_xx = 4.0 * newtonian_potential * hessian_xx
-            + 2.0 * gx * gx
-            - velocity_source_coefficient * (grad_u_x * grad_u_x);
-        const double source_yy = 4.0 * newtonian_potential * hessian_yy
-            + 2.0 * gy * gy
-            - velocity_source_coefficient * (grad_u_y * grad_u_y);
-        const double source_zz = 4.0 * newtonian_potential * hessian_zz
-            + 2.0 * gz * gz
-            - velocity_source_coefficient * (grad_u_z * grad_u_z);
-        const double source_xy = 4.0 * newtonian_potential * hessian_xy
-            + 2.0 * gx * gy
-            - velocity_source_coefficient * (grad_u_x * grad_u_y);
-        const double source_xz = 4.0 * newtonian_potential * hessian_xz
-            + 2.0 * gx * gz
-            - velocity_source_coefficient * (grad_u_x * grad_u_z);
-        const double source_yz = 4.0 * newtonian_potential * hessian_yz
-            + 2.0 * gy * gz
-            - velocity_source_coefficient * (grad_u_y * grad_u_z);
+                const double source_xx = 4.0 * newtonian_potential * hessian_xx
+                    + 2.0 * gx * gx
+                    - velocity_source_coefficient * (grad_u_x * grad_u_x);
+                const double source_yy = 4.0 * newtonian_potential * hessian_yy
+                    + 2.0 * gy * gy
+                    - velocity_source_coefficient * (grad_u_y * grad_u_y);
+                const double source_zz = 4.0 * newtonian_potential * hessian_zz
+                    + 2.0 * gz * gz
+                    - velocity_source_coefficient * (grad_u_z * grad_u_z);
+                const double source_xy = 4.0 * newtonian_potential * hessian_xy
+                    + 2.0 * gx * gy
+                    - velocity_source_coefficient * (grad_u_x * grad_u_y);
+                const double source_xz = 4.0 * newtonian_potential * hessian_xz
+                    + 2.0 * gx * gz
+                    - velocity_source_coefficient * (grad_u_x * grad_u_z);
+                const double source_yz = 4.0 * newtonian_potential * hessian_yz
+                    + 2.0 * gy * gz
+                    - velocity_source_coefficient * (grad_u_y * grad_u_z);
 
-        const double source[6] = {source_xx, source_yy, source_zz, source_xy, source_xz, source_yz};
-        for (int c = 0; c < 6; ++c) {
-            const double force = laplacian_coefficient * spatial::laplacian(i,j,k,hij[c])
-                               + tensor_source_prefactor * source[c];
-            hijd[c][id] = static_cast<float>(evolution::damped_kick(
-                hijd[c][id], force, step_size, half_drag));
-        }
-    }
+                const double source[6] = {source_xx, source_yy, source_zz, source_xy, source_xz, source_yz};
+                for (int c = 0; c < 6; ++c) {
+                    const double force = laplacian_coefficient * spatial::laplacian(i,j,k,hij[c])
+                        + tensor_source_prefactor * source[c];
+                    hijd[c][id] = static_cast<float>(evolution::damped_kick(
+                        hijd[c][id], force, step_size, half_drag));
+                }
+            }
 #endif // calculate_SIGW
 
     // Finish the scalar kick after every source stencil has read midpoint Phi'.

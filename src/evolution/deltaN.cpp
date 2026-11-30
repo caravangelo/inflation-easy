@@ -618,7 +618,7 @@ double select_automatic_reference_field() {
 #else
         if (potential(f[idx(i,j,k)]) < potential(fref))
 #endif
-        fref = f[idx(i,j,k)];
+            fref = f[idx(i,j,k)];
     }
 
     return fref;

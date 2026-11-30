@@ -33,10 +33,12 @@ Before changing numerical or physical modules, read [`DEVELOPER_GUIDE.md`](DEVEL
 
 ## Style
 
-- C++17.
+- Use C++17 and indent each block and unbraced control-flow body by four spaces.
+  Keep namespace members at the namespace declaration’s indentation. Wrapped
+  expressions can use a continuation indent or align with the preceding arguments.
 - Aim for 100 columns, including indentation. Use up to 120 when a numerical expression
   or table row is clearer on one line. Run `make check-style` to check the ceiling
-  and repeated blank lines across C++ sources, headers, and tests.
+  as well as leading tabs and repeated blank lines across C++ sources, headers, and tests.
 - In C++, use one blank line to separate logical sections. Avoid consecutive blank lines
   and blank lines just inside function or control-flow braces.
 - Favor clear, deterministic behavior over micro-optimizations.
