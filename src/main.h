@@ -210,10 +210,6 @@ inline bool inflation_uses_staggered_derivatives() {
     return integrator == INTEGRATOR_LEAPFROG;
 }
 #if perform_deltaN
-/// Report whether the deltaN loop uses staggered leapfrog derivatives.
-inline bool deltaN_uses_staggered_derivatives() {
-    return deltaN_integrator == INTEGRATOR_LEAPFROG;
-}
 /// Return whether a separate-universe patch has not yet reached the selected hypersurface.
 bool deltaN_patch_is_active(double field_value);
 #endif

@@ -1,15 +1,15 @@
 // deltaN.cpp - Nonperturbative deltaN computation of zeta
 //
-// After inflation, every lattice site is evolved as an independent homogeneous
-// universe (separate-universe approximation: gradients neglected), using its
-// local e-fold time N_loc (dN_loc = H_loc dt), denoted N in the paper:
+// After the main inflationary evolution, each lattice site evolves as an
+// independent homogeneous universe in the separate-universe approximation.
+// Spatial gradients are neglected. Each site uses its local e-fold time
+// N_loc (dN_loc = H_loc dt), denoted N in the paper:
 //
 //   d^2phi/dN_loc^2 = -[3 - (dphi/dN_loc)^2/2] [dphi/dN_loc + V_phi/V].
 //
-// V_phi/V does not depend on the normalization B. Each site is integrated until
-// it reaches the common constant-field slice phi = phiref; its counter
-// deltaN[id] then holds the local expansion N(n). saveN() (output.cpp) forms
-// zeta(n) = N(n) - <N> by subtracting the mean over the sites that finished.
+// V_phi/V does not depend on the normalization B. At the first crossing,
+// deltaN[id] holds the local expansion N(n). saveN() forms zeta(n) = N(n) - <N>
+// by subtracting the mean over the sites that finished.
 //
 // Variables in this stage: f = phi, fd = dphi/dN_loc (converted by
 // initializeN()), deltaN = accumulated N_loc (starting from 0). Ne is the
@@ -17,18 +17,24 @@
 // signed step; the loop runs within the Nend budget and may leave a final
 // fraction unused. a and t are only bookkeeping here, and sites never interact.
 //
-// Stopping. A site is "active" until it crosses phiref; the test is selected
-// by monotonic_potential / antimonotonic_potential in parameters.h. Once a site
-// is inactive its phi and its counter are frozen; dphi/dN_loc is still updated
-// and remains in the RK45 error norm, but does not drive phi or its counter
-// while the site is inactive. Crossings are resolved to one step,
-// without interpolation. A constant-phi slice coincides with the
-// uniform-density slice only on an attractor (see the paper).
+// phiref sets the stopping surface. The field-based rules compare abs(phi)
+// with abs(phiref). The generic rule compares V(phi) with V(phiref).
+// monotonic_potential and antimonotonic_potential in parameters.h select
+// the rule. At the first crossing, the field, velocity and e-fold count freeze.
+// Within the step that crosses the surface, the crossing time is interpolated:
+// linearly within each leapfrog drift, and with a cubic Hermite through the
+// endpoint fields and velocities for RK steps.
+// A constant-phi slice coincides with the uniform-density slice only on an
+// attractor (see the paper).
 
 #include "main.h"
 #include "evolution_internal.h"
 
+#include <algorithm>
+#include <array>
+#include <functional>
 #include <limits>
+#include <optional>
 
 #if perform_deltaN
 
@@ -101,35 +107,246 @@ bool deltaN_patch_is_active(double field_value) {
 
 namespace {
 
-// Leapfrog kick of dphi/dN_loc at every site (active or not).
-void apply_deltaN_leapfrog_kick(double step_size) {
-    DECLARE_INDICES
-#if parallel_calculation
-#pragma omp parallel for collapse(3)
+// An RK trial stage can sample beyond the potential table. If the patch
+// would already have stopped by the table boundary, evaluate V and V'
+// at the boundary for that stage. If the patch still needs to evolve
+// beyond the table, the potential lookup reports an out-of-range error.
+inline double trial_field(double field_value) {
+#if numerical_potential
+    const double edge = std::clamp(field_value, field_numerical.back(), field_numerical.front());
+    if (edge != field_value && !deltaN_patch_is_active(edge)) return edge;
 #endif
-    LOOP {
-        fd[idx(i,j,k)] += step_size
-            * (-(3.0 - 0.5 * pw2(fd[idx(i,j,k)]))
-            * (fd[idx(i,j,k)] + pot_ratio(i, j, k)));
-    }
+    return field_value;
 }
 
-// Leapfrog drift: phi and the e-fold counter advance only at active sites.
-void apply_deltaN_leapfrog_drift(double step_size) {
-    DECLARE_INDICES
-    t += step_size;
+constexpr int crossing_bisection_steps = 64;
 
+// Keep near on the side where the condition is false and far on the side
+// where it is true. Halve the interval until the transition is localized,
+// then return far.
+template<class Predicate>
+double bisect_transition(double near, double far, Predicate on_far_side) {
+    for (int i = 0; i < crossing_bisection_steps; ++i) {
+        const double mid = near + 0.5 * (far - near);
+        if (mid == near || mid == far) break;
+        if (on_far_side(mid)) far = mid;
+        else near = mid;
+    }
+    return far;
+}
+
+#if !monotonic_potential && !antimonotonic_potential
+std::optional<double> potential_crossing(double active, double candidate) {
+    const auto stopped = [](double field) { return !deltaN_patch_is_active(field); };
+    if (!stopped(candidate)) return std::nullopt;
+    return bisect_transition(active, candidate, stopped);
+}
+
+#if !numerical_potential
+// Follow the field from the start of the step to the end. Check peaks and
+// valleys of V so we can find the first crossing of V(phiref) even when
+// the potential starts and ends on the same side of that level.
+std::optional<double> analytical_crossing(double start, double end) {
+    // The reference field itself is a known point on the surface.
+    if ((start < phiref && phiref < end) || (end < phiref && phiref < start)) end = phiref;
+    constexpr int intervals = 8;
+    double last_turn = start;
+    double left = start;
+    double slope = potential_derivative_from_value(left);
+    for (int i = 1; i <= intervals; ++i) {
+        const double right = i == intervals ? end : start + (end - start) * (static_cast<double>(i) / intervals);
+        const double next_slope = potential_derivative_from_value(right);
+        // Only extrema can hide a crossing between two active endpoints.
+        // Include extrema that fall exactly on an interior sample.
+        if (slope != 0 && (slope < 0 ? next_slope >= 0 : next_slope <= 0)) {
+            double turn = right;
+            if (next_slope != 0) {
+                const auto past_turn = [slope](double field) {
+                    const double derivative = potential_derivative_from_value(field);
+                    return slope < 0 ? derivative >= 0 : derivative <= 0;
+                };
+                turn = bisect_transition(left, right, past_turn);
+            }
+            if (turn == end) break;
+            if (auto hit = potential_crossing(last_turn, turn)) return hit;
+            last_turn = turn;
+        }
+        left = right;
+        slope = next_slope;
+    }
+    return potential_crossing(last_turn, end);
+}
+#endif
+#endif
+
+// Find the first stopping field on one monotone field segment.
+inline std::optional<double> crossing_field(double start, double end) {
+#if monotonic_potential || antimonotonic_potential
+    // From outside the two signed boundaries, the near boundary has the sign
+    // of the starting field. From inside, the direction of motion selects it.
+    const double radius = std::abs(phiref);
+    const double boundary = std::copysign(radius, std::abs(start) > radius ? start : end - start);
+    if ((start < boundary && boundary <= end) || (end <= boundary && boundary < start))
+        return boundary;
+    return std::nullopt;
+#elif numerical_potential
+    const auto& grid = field_numerical;
+    double active = std::clamp(start, grid.back(), grid.front());
+    double stopped = std::clamp(end, grid.back(), grid.front());
+    // The tabulated potential is linear between successive knots.
+    const auto visit_knots = [&](auto knot, auto last, auto before) {
+        for (; knot != last && before(*knot, stopped); ++knot) {
+            if (!deltaN_patch_is_active(*knot)) {
+                stopped = *knot;
+                break;
+            }
+            active = *knot;
+        }
+    };
+    if (active < stopped) {
+        visit_knots(std::upper_bound(grid.rbegin(), grid.rend(), active), grid.rend(),
+                    std::less<double>{});
+    } else if (active > stopped) {
+        visit_knots(std::upper_bound(grid.begin(), grid.end(), active, std::greater<double>{}),
+                    grid.end(), std::greater<double>{});
+    }
+    return potential_crossing(active, stopped);
+#else
+    return analytical_crossing(start, end);
+#endif
+}
+
+struct PatchStep {
+    double field;
+    double velocity;
+    double efolds;
+};
+
+// Linear interpolation of the stopping time and velocity. Each leapfrog drift
+// moves the field in a straight line, so this is exact within a drift.
+inline PatchStep truncate_at_surface(double field, double velocity, PatchStep end) {
+    const auto boundary = crossing_field(field, end.field);
+    if (!boundary) return end;
+    const double fraction = (*boundary - field) / (end.field - field);
+    return {*boundary, velocity + fraction * (end.velocity - velocity), fraction * end.efolds};
+}
+
+// Hermite displacement from the initial field, in the accepted step fraction s.
+struct HermiteStep {
+    double linear, quadratic, cubic;
+
+    double displacement(double s) const {
+        return s * (linear + s * (quadratic + s * cubic));
+    }
+
+    double slope(double s) const {
+        return linear + s * (2 * quadratic + 3 * cubic * s);
+    }
+
+    // Split the step wherever the interpolated field reverses direction.
+    // The field moves in one direction within each piece, so we can search
+    // the pieces in order and stop at the first crossing.
+    int interval_ends(std::array<double, 3>& ends) const {
+        const double a = 3 * cubic, b = 2 * quadratic, c = linear;
+        int count = 0;
+        const auto add = [&](double s) {
+            if (s > 0 && s < 1) ends[count++] = s;
+        };
+        if (a == 0) {
+            if (b != 0) add(-c / b);
+        } else {
+            const double disc = std::fma(b, b, -4 * a * c);
+            if (disc > 0) {
+                // Avoid cancellation in the smaller root.
+                const double q = -0.5 * (b + std::copysign(std::sqrt(disc), b));
+                add(q / a);
+                add(c / q);
+                if (count == 2 && ends[1] < ends[0]) std::swap(ends[0], ends[1]);
+            }
+        }
+        ends[count++] = 1;
+        return count;
+    }
+};
+
+inline PatchStep truncate_at_surface_cubic(double field, double velocity, PatchStep end) {
+    const double h = end.efolds;
+    const double delta = end.field - field;
+    const double m0 = h * velocity, m1 = h * end.velocity;
+    const HermiteStep curve{m0, 3 * delta - 2 * m0 - m1, m0 + m1 - 2 * delta};
+
+    std::array<double, 3> ends;
+    const int count = curve.interval_ends(ends);
+    double start = field, before = 0;
+    for (int i = 0; i < count; ++i) {
+        double after = ends[i];
+        const double finish = after == 1 ? end.field : field + curve.displacement(after);
+        const auto boundary = crossing_field(start, finish);
+        if (boundary) {
+            const double target = *boundary - field;
+            const bool rising = finish > start;
+            if (finish != *boundary) {
+                after = bisect_transition(before, after, [&](double fraction) {
+                    const double offset = curve.displacement(fraction);
+                    return rising ? offset >= target : offset <= target;
+                });
+            }
+            return {*boundary, curve.slope(after) / h, after * h};
+        }
+        before = after;
+        start = finish;
+    }
+    return end;
+}
+
+enum class Interpolation { Linear, Cubic };
+
+void commit_patch_step(
+    size_t id, double next_field, double next_velocity, double step, Interpolation method)
+{
+    const PatchStep end{next_field, next_velocity, step};
+    const auto accepted = method == Interpolation::Cubic
+        ? truncate_at_surface_cubic(f[id], fd[id], end)
+        : truncate_at_surface(f[id], fd[id], end);
+    f[id] = accepted.field;
+    fd[id] = accepted.velocity;
+    deltaN[id] += accepted.efolds;
+}
+
+// Drift-kick-drift from a synchronized state. Each patch can stop in either
+// drift, so its stored velocity must be synchronized at that fractional time.
+void leapfrog_step_deltaN(double step) {
+    DECLARE_INDICES
 #if parallel_calculation
 #pragma omp parallel for collapse(3)
 #endif
     LOOP {
-        if (deltaN_patch_is_active(f[idx(i,j,k)])) {
-            deltaN[idx(i,j,k)] += step_size;
-            f[idx(i,j,k)] += step_size * fd[idx(i,j,k)];
+        const size_t id = idx(i,j,k);
+        if (!deltaN_patch_is_active(f[id])) continue;
+        const double start = deltaN[id];
+        const double velocity = fd[id];
+        const double half = 0.5 * step;
+        commit_patch_step(id, f[id] + half * velocity, velocity, half, Interpolation::Linear);
+        const bool crossed = !deltaN_patch_is_active(f[id]);
+        const double kick = crossed ? deltaN[id] - start : step;
+        const double ratio = pot_ratio(i, j, k);
+        const auto acceleration = [ratio](double v) {
+            return -(3.0 - 0.5 * pw2(v)) * (v + ratio);
+        };
+        const double midpoint_velocity = velocity + 0.5 * kick * acceleration(velocity);
+        const double next_velocity = velocity + kick * acceleration(midpoint_velocity);
+        if (crossed) {
+            fd[id] = next_velocity;
+            continue;
+        }
+        commit_patch_step(id, f[id] + half * next_velocity, next_velocity, half, Interpolation::Linear);
+        if (!deltaN_patch_is_active(f[id])) {
+            const double fraction = (deltaN[id] - start) / step;
+            fd[id] = velocity + fraction * (next_velocity - velocity);
         }
     }
-
-    a += step_size * ad;
+    t += step;
+    a += step * ad;
 }
 
 } // namespace
@@ -157,10 +374,9 @@ struct DeltaNRKWorkspace {
     }
 };
 
-// RHS for one RK stage. Despite the historical "dt" names, slopes are with
-// respect to N_loc: dfdt = dphi/dN_loc and ddNdt = 1 at active sites, both 0
-// at inactive ones; dfddt is evaluated everywhere. Activity is tested at each
-// stage state.
+// All slopes are derivatives with respect to local e-fold time N_loc.
+// While a patch is active, dfdt = dphi/dN_loc and ddNdt = 1.
+// Once the patch reaches the final surface, all slopes are zero.
 void compute_deltaN_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
@@ -176,8 +392,15 @@ void compute_deltaN_rhs(
 #endif
     LOOP {
         const size_t id = idx(i, j, k);
-        const double field_here = f_state[id];
+        const double field_here = trial_field(f_state[id]);
         const double deriv_here = fd_state[id];
+        // A patch that is active at the start of an RK step contributes to
+        // every stage. Once the step is accepted, locate any crossing and
+        // keep only the fraction of the step up to that crossing.
+        if (!deltaN_patch_is_active(f[id])) {
+            dfdt[id] = dfddt[id] = ddNdt[id] = 0.0;
+            continue;
+        }
         double pot_here = 0.0;
         double pot_deriv_here = 0.0;
 #if numerical_potential
@@ -188,17 +411,9 @@ void compute_deltaN_rhs(
         evaluate_potential_from_value(field_here, 1, 1, nullptr, pot_here, pot_deriv_here);
 #endif
         const double pot_ratio_here = pot_deriv_here / pot_here;
-        const bool is_active = deltaN_patch_is_active_with_potential(field_here, pot_here);
-
         dfddt[id] = -(3.0 - 0.5 * pw2(deriv_here)) * (deriv_here + pot_ratio_here);
-
-        if (is_active) {
-            dfdt[id] = deriv_here;
-            ddNdt[id] = 1.0;
-        } else {
-            dfdt[id] = 0.0;
-            ddNdt[id] = 0.0;
-        }
+        dfdt[id] = deriv_here;
+        ddNdt[id] = 1.0;
     }
 
     dadt = ad;
@@ -260,17 +475,14 @@ void apply_deltaN_weighted_update(
     for (size_t id = 0; id < site_count; ++id) {
         double sum_f = 0.0;
         double sum_fd = 0.0;
-        double sum_dn = 0.0;
         for (int s = 0; s < StageCount; ++s) {
             const double bs = B[s];
             if (bs == 0.0) continue;
             sum_f += bs * workspace.kf[s][id];
             sum_fd += bs * workspace.kfd[s][id];
-            sum_dn += bs * workspace.kdn[s][id];
         }
-        f[id] += h * sum_f;
-        fd[id] += h * sum_fd;
-        deltaN[id] += h * sum_dn;
+        if (workspace.kdn[0][id] != 0.0)
+            commit_patch_step(id, f[id] + h * sum_f, fd[id] + h * sum_fd, h, Interpolation::Cubic);
     }
     for (int s = 0; s < StageCount; ++s) {
         const double bs = B[s];
@@ -323,9 +535,13 @@ bool rk45_step_deltaN(
     }
 
     double err_acc = 0.0;
-    std::size_t nvars = 3 * site_count + 1;
+    std::size_t nvars = 1; // The scale factor participates even when every patch is frozen.
 
     for (size_t id = 0; id < site_count; ++id) {
+        // Count only patches that were evolving at the start of the step.
+        // Including frozen patches would lower the RMS error and loosen
+        // the effective tolerance for patches still evolving.
+        if (workspace.kdn[0][id] != 0.0) nvars += 3;
         double y5f = f[id];
         double y5fd = fd[id];
         double y5dn = deltaN[id];
@@ -366,9 +582,10 @@ bool rk45_step_deltaN(
     factor = std::clamp(factor, 0.1, 5.0);
 
     if (err_norm <= 1.0) {
-        f.swap(workspace.ftmp);
-        fd.swap(workspace.fdtmp);
-        deltaN.swap(workspace.dntmp);
+        for (size_t id = 0; id < site_count; ++id) {
+            if (workspace.kdn[0][id] != 0.0)
+                commit_patch_step(id, workspace.ftmp[id], workspace.fdtmp[id], h, Interpolation::Cubic);
+        }
         a = a5;
         t += h;
         h_next = clamp_rk45_step(h * factor, hmax);
@@ -406,10 +623,10 @@ double select_automatic_reference_field() {
 
 } // namespace
 
-// Driver: convert the final inflationary state (initializeN()), choose phiref,
-// check that no site starts beyond it, integrate for |Ne| up to Nend, and call
-// saveN(). Sites that have not reached phiref are masked in the outputs, or
-// the run stops if the post-inflationary stage needs every site.
+// Start from the final state of the main inflationary evolution. Choose the
+// reference surface, check that no patch starts beyond it, and evolve the
+// patches within the Nend budget. saveN() records completion and prepares
+// the final deltaN field for radiation when that stage is enabled.
 void run_deltaN_loop(FILE* output_log) {
     printf("Starting deltaN calculation\n");
     fprintf(output_log, "Starting deltaN calculation\n");
@@ -437,14 +654,6 @@ void run_deltaN_loop(FILE* output_log) {
         return std::abs(dN) <= Nend - std::abs(Ne) + budget_tolerance;
     };
 
-    // The leapfrog starts with a half drift, undone at the end; skip it when
-    // the budget does not allow even one full step.
-    const bool deltaN_state_is_staggered =
-        deltaN_uses_staggered_derivatives() && fixed_step_fits_budget();
-    if (deltaN_state_is_staggered) {
-        apply_deltaN_leapfrog_drift(0.5 * dN);
-    }
-
     DeltaNRKWorkspace rk_workspace;
 
     const auto report_step = [&](int step_index) {
@@ -461,8 +670,7 @@ void run_deltaN_loop(FILE* output_log) {
     switch (deltaN_integrator) {
         case INTEGRATOR_LEAPFROG: {
             while (fixed_step_fits_budget()) {
-                apply_deltaN_leapfrog_kick(dN);
-                apply_deltaN_leapfrog_drift(dN);
+                leapfrog_step_deltaN(dN);
                 Ne += dN;
                 numsteps++;
                 report_step(numsteps);
@@ -516,9 +724,6 @@ void run_deltaN_loop(FILE* output_log) {
         }
     }
 
-    if (deltaN_state_is_staggered) {
-        apply_deltaN_leapfrog_drift(-0.5 * dN);
-    }
     saveN(output_log);
     fflush(output_log);
 }
