@@ -7,6 +7,7 @@
 
 #include "main.h"
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <vector>
 #include <sys/stat.h>
@@ -66,6 +67,19 @@ void load_numerical_inputs() {
             exit(EXIT_FAILURE);
         }
     }
+}
+#endif
+
+#if perform_deltaN || post_inflation
+// A missing diagnostic is normal when the previous run completed.
+static bool clear_previous_diagnostic(const char* path) {
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    if (error) {
+        std::cerr << "Failed to remove " << path << ": " << error.message() << '\n';
+        return false;
+    }
+    return true;
 }
 #endif
 
@@ -148,7 +162,14 @@ int main() {
         return 1;
     }
 #if post_inflation
-    if (!ensure_post_inflation_directory()) {
+    if (!ensure_post_inflation_directory() ||
+        !clear_previous_diagnostic("results/post_inflation/WARNING_incomplete_deltaN.txt")) {
+        return 1;
+    }
+#endif
+
+#if perform_deltaN
+    if (!clear_previous_diagnostic("results/deltaN_incomplete.dat")) {
         return 1;
     }
 #endif
