@@ -131,3 +131,15 @@ For a source-only refactor, also run `tests/refactor_equivalence.py` against the
 pre-refactor revision and require byte-for-byte agreement of deterministic outputs.
 
 New physics modules should include a focused validation case and a brief statement of their regime of applicability.
+
+### Reading the scalar convergence check
+
+Start with [the benchmark equations and acceptance criteria](tests/convergence_tests/README.md).
+For the rescaled scalar wave and acceleration equations, follow
+`apply_inflation_leapfrog_kick` and `compute_inflation_rhs` in
+`src/evolution/inflation.cpp`. Both use the stencil-consistent gradient energy
+in the Friedmann acceleration. For the optional flat-gauge mass shift, follow
+`compute_background` and `compute_linear_metric_correction` in
+`src/evolution/linear_metric.cpp`. The first reconstructs the mean field,
+velocity and acceleration at the field time. The second converts the cosmic-time
+mass shift into the coefficient multiplying the local field minus its mean.
