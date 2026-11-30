@@ -237,6 +237,17 @@ void apply_post_inflation_leapfrog_kick(double step_size) {
 
 } // namespace
 
+// Largest oscillatory wave step over the requested interval 1 <= a <= af_post_inflation.
+double post_inflation_wave_step_limit() {
+    const double speed = std::sqrt(std::max(1.0, omega))
+                       * std::pow(af_post_inflation, std::max(0.0, -rescale_s));
+    double limit = dx * spatial::courant_dt_over_dx_limit() / speed;
+    // RK4 uses the leapfrog bound because it treats the initial Hubble damping explicitly.
+    // Dormand-Prince has an imaginary-axis stability radius of about 0.99719.
+    if (post_inflation_integrator == INTEGRATOR_RK45) limit *= 0.99718 / 2.0;
+    return limit;
+}
+
 // -------------------- Main Post-Inflation Evolution Loop --------------------
 
 // Driver of the post-inflationary stage: initialize (see file header), then
@@ -294,12 +305,11 @@ void run_post_inflation_loop(FILE* output_log) {
         }
         case INTEGRATOR_RK45:
         default: {
-            double h = evolution::clamp_rk45_step(
-                dt_post_inflation, rk45_max_dt);
+            const double hmax = std::min(evolution::rk45_hmax_from_base_step(dt_post_inflation),
+                                         post_inflation_wave_step_limit());
+            double h = evolution::clamp_rk45_step(dt_post_inflation, hmax);
 
             while (a <= af_post_inflation) {
-                const double hmax = evolution::rk45_hmax_from_base_step(
-                    dt_post_inflation);
                 h = evolution::clamp_rk45_step(h, hmax);
 
                 const evolution::RK45StepResult step_result =

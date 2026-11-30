@@ -148,6 +148,8 @@ These parameters are used when `post_inflation=1`:
 - `dt_post_inflation`, `af_post_inflation`: time step and final scale factor (`af_post_inflation` defaults to `2*N` if omitted).
 - `omega`: constant equation-of-state parameter $w$.
 
+Even below the Courant limit, check the accuracy of the radiation-era GW spectrum by reducing `dt_post_inflation` and comparing the bins of interest.
+
 #### Integrator Selection
 
 - `inflation_integrator`, `deltaN_integrator`, `post_inflation_integrator`: choose `leapfrog`, `rk4`, or `rk45` for the corresponding stage (each defaults to `leapfrog` if omitted).

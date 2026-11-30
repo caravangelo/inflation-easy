@@ -230,6 +230,7 @@ void run_inflation_loop(FILE* output_log);
 void run_deltaN_loop(FILE* output_log);
 #endif
 #if post_inflation
+double post_inflation_wave_step_limit();
 /// Evolve the post-inflationary scalar and tensor systems.
 void run_post_inflation_loop(FILE* output_log);
 #endif

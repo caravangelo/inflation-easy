@@ -114,6 +114,7 @@ test-inputs:
 test-smoke: test-inputs
 	python3 tests/release_smoke.py --repo . --tier ci
 	python3 tests/spectrum_zero_mode.py
+	python3 tests/log_histogram.py
 	python3 tests/potential_table_lookup.py
 	python3 tests/leapfrog_convergence.py
 	python3 tests/deltaN_crossings.py

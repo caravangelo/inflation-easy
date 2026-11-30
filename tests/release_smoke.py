@@ -945,6 +945,33 @@ def check_inflation_stopping(work: Path, cfg: BuildConfig) -> None:
     print(f"PASS inflation stopping: t={final_time}, a={final_a}, target={target}")
 
 
+def check_radiation_courant_limit(work: Path, cfg: BuildConfig) -> None:
+    # At N=8 and L=10 the order-2 leapfrog wave limit is 1.25 / sqrt(3).
+    cases = [
+        ("leapfrog", {"dt_post_inflation": "0.8"}, False),
+        ("rk4", {"dt_post_inflation": "0.8"}, False),
+        ("leapfrog", {"dt_post_inflation": "0.4", "omega": "4"}, False),
+        ("leapfrog", {"dt_post_inflation": "0.2", "rescale_s": "-2", "af_post_inflation": "2"}, False),
+        ("rk45", {"dt_post_inflation": "1", "rk45_min_dt": "0.5", "rk45_max_dt": "1"}, False),
+        ("rk45", {"dt_post_inflation": "1", "rk45_max_dt": "1", "rk45_abs_tol": "1",
+                  "rk45_rel_tol": "1", "horizon_factor": "0.001", "af_post_inflation": "1.000001"}, True),
+    ]
+    for method, overrides, safe in cases:
+        values = runtime_values(cfg, RunConfig("radiation-courant", post_integrator=method))
+        values.update(overrides)
+        write_params(work / "params.txt", values)
+        proc = command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT,
+                       env={**os.environ, "OMP_NUM_THREADS": "1"}, expect_success=safe)
+        if not safe and ("wave stability limit" not in proc.stdout or "Generating initial conditions" in proc.stdout):
+            raise AssertionError(f"{method} did not reject {overrides} at startup: {proc.stdout}")
+        if safe:
+            first_time = numeric_rows(work / "results/post_inflation/sf.dat")[1][0]
+            limit = (10 / cfg.n) * 0.99718 / (2 * math.sqrt(3))
+            if not math.isclose(first_time, limit, abs_tol=1e-6):
+                raise AssertionError(f"Expected a wave-limited first RK45 step of {limit}, got {first_time}")
+    print("PASS radiation wave-step limits for fixed and adaptive integration")
+
+
 def invalid_runtime_case(
     work: Path,
     build_cfg: BuildConfig,
@@ -1246,6 +1273,7 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
     check_incomplete_delta_n_policies(matrix.ensure(full), full, matrix.ensure(post_no_dn) / "inflation_easy")
     invalid_runtime_case(matrix.ensure(full), full, RunConfig("invalid-policy"),
                          "incomplete_deltaN_policy", "ignore")
+    check_radiation_courant_limit(matrix.ensure(post_no_dn), post_no_dn)
     check_inflation_stopping(scalar_work, scalar)
     matrix.run_count += 1
     for key in ("output_freq", "output_infrequent_freq", "nbins"):
