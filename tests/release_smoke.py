@@ -831,6 +831,38 @@ def run_simulation(
         )
 
 
+def check_delta_n_completion_guard(work: Path, cfg: BuildConfig) -> None:
+    # At zero e-fold budget the last inflation box is the exact field at saveN.
+    for case, manual in (("partial", None), ("none", 2.8)):
+        results = work / "results"
+        if results.exists():
+            shutil.rmtree(results)
+        run = RunConfig(case, delta_n_end=0.0, phiref_manual=manual, output_box3d=1)
+        values = runtime_values(cfg, run)
+        write_params(work / "params.txt", values)
+        proc = command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT,
+                       env={**os.environ, "OMP_NUM_THREADS": "2"}, expect_success=False)
+        box = numeric_rows(results / "box.dat")[-cfg.n**3:]
+        ref = min(abs(row[0]) for row in box) if manual is None else manual
+        expected = bytes(abs(row[0]) <= ref for row in box)
+        count = sum(expected)
+        if (results / "deltaN_completed.bin").read_bytes() != expected:
+            raise AssertionError(f"{case}: deltaN mask disagrees with the final inflation box")
+        total = cfg.n**3
+        summary = f"deltaN completion: {count}/{total} incomplete={total-count} "
+        if summary not in (results / "output.txt").read_text():
+            raise AssertionError(f"{case}: missing completion counts")
+        if proc.returncode != 1 or any((results / "post_inflation").iterdir()):
+            raise AssertionError(f"{case}: expected a stop before radiation output")
+        if case == "partial":
+            if not 0 < count < total or "requires every deltaN patch" not in proc.stdout:
+                raise AssertionError("Expected partial completion and the radiation guard")
+            validate_degenerate_delta_n_histogram(results, int(values["nbins"]))
+        elif count or "conditional PDF undefined" not in proc.stdout or (results / "histogramN.dat").exists():
+            raise AssertionError("Expected zero completions and an undefined conditional PDF")
+        print(f"PASS deltaN radiation guard: {count}/{total} completed")
+
+
 def check_inflation_stopping(work: Path, cfg: BuildConfig) -> None:
     # The initial half drift passes this target before the first velocity kick.
     target = 1.001
@@ -1143,6 +1175,7 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
     matrix.run(order6, RunConfig("order6"))
 
     scalar_work = matrix.ensure(scalar)
+    check_delta_n_completion_guard(matrix.ensure(full), full)
     check_inflation_stopping(scalar_work, scalar)
     matrix.run_count += 1
     for key in ("output_freq", "output_infrequent_freq", "nbins"):

@@ -145,7 +145,7 @@ These parameters are used when `perform_deltaN=1`:
 
 Important: `monotonic_potential` / `antimonotonic_potential` select the compile-time deltaN stopping potential criterion in `src/parameters.h`; they are not `params.txt` keys. For forward integration, the implemented criteria are: monotonic -> evolve while `|phi| > |phi_ref|`, anti-monotonic -> evolve while `|phi| < |phi_ref|`, and if both are `0`, generic potential fallback -> evolve while `V(phi) > V(phi_ref)`.
 
-The final deltaN output records the completed and total patch counts, reference field and elapsed e-folds in `results/output.txt`. The file `results/deltaN_completed.bin` contains one unsigned byte per lattice site in field-array order (1 for completed, 0 for incomplete). With zero completions the code writes the mask and stops because the conditional histogram is undefined.
+The final deltaN output records the completed, incomplete and total patch counts, reference field and elapsed e-folds in `results/output.txt`. The file `results/deltaN_completed.bin` contains one unsigned byte per lattice site in field-array order (1 for completed, 0 for incomplete). With zero completions the code writes the mask and stops because the conditional histogram is undefined.
 
 If some patches have crossed when `Nend` is reached but others still need to cross the selected surface, the code records a warning in both the terminal and `results/output.txt`. The deltaN histogram then uses only completed patches, while incomplete sites are set to zero in spatial and spectral products. The post-inflationary stage requires every patch to complete and stops with an error otherwise.
 

@@ -1530,7 +1530,7 @@ void save_last()
 
 #if perform_deltaN
 // Mean-subtract and mask incomplete patches before writing final deltaN products.
-void saveN([[maybe_unused]] FILE* output_log)
+void saveN(FILE* output_log)
 {
     std::vector<unsigned char> completed(deltaN.size(), 0);
     std::size_t completed_count = 0;
@@ -1556,8 +1556,8 @@ void saveN([[maybe_unused]] FILE* output_log)
         std::fprintf(stderr, "Failed to write results/deltaN_completed.bin.\n");
         std::exit(1);
     }
-    std::fprintf(output_log, "deltaN completion: %zu/%zu phiref=%.17g Ne=%.17g\n",
-                 completed_count, completed.size(), phiref, Ne);
+    std::fprintf(output_log, "deltaN completion: %zu/%zu incomplete=%zu phiref=%.17g Ne=%.17g\n",
+                 completed_count, completed.size(), completed.size() - completed_count, phiref, Ne);
     std::fflush(output_log);
     if (completed_count == 0) {
         std::fprintf(stderr,
