@@ -12,7 +12,7 @@ The compile-time switches in [parameters.h](../src/parameters.h) select the refe
 | `antimonotonic_potential=1` | $\lvert\phi\rvert < \lvert\phi_\mathrm{ref}\rvert$ |
 | Both switches set to zero | $V(\phi) > V(\phi_\mathrm{ref})$ |
 
-Backward integration reverses these inequalities. Equality counts as reaching the surface in either direction.
+Backward integration reverses these inequalities. Equality counts as reaching the surface in either direction. Both field-based criteria work with either potential representation. For the generic criterion, tabulated potentials use the table knots. For an analytical potential, the code uses its derivative to find peaks and valleys along the part of the trajectory being tested. Closely spaced extrema can fall between samples. Reduce the accepted step size to check convergence if the potential has narrow features.
 
 ## Incomplete patches
 
