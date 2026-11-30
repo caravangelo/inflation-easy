@@ -265,10 +265,10 @@ make test-release
 ```
 
 For a source-only architectural change, compare every deterministic output in
-the dedicated equivalence matrix against the intended baseline, for example:
+the dedicated equivalence matrix against the pinned reference revision:
 
 ```bash
-python3 tests/refactor_equivalence.py --reference v1.1.0 --current-worktree
+python3 tests/refactor_equivalence.py --current-worktree
 ```
 
 `make test-spatial` remains available when only the second-, fourth-, and
