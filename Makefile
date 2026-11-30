@@ -117,9 +117,10 @@ test-smoke: test-inputs
 test-sanitizers:
 	python3 tests/release_smoke.py --repo . --tier sanitizers
 
-# Broader pre-tag matrix. This is intentionally separate from the fast CI tier.
+# Broader pre-tag matrix and inflation convergence study (requires NumPy and SciPy).
 test-release: test-inputs
 	python3 tests/release_smoke.py --repo . --tier release
+	python3 tests/inflation_convergence.py
 
 # Compatibility alias for the former branch-vs-main check. The old comparison
 # becomes vacuous on main; use the strict clean-tree smoke suite instead.

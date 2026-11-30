@@ -824,6 +824,21 @@ def run_simulation(
         )
 
 
+def check_inflation_stopping(work: Path, cfg: BuildConfig) -> None:
+    # The initial half drift passes this target before the first velocity kick.
+    target = 1.001
+    values = runtime_values(cfg, RunConfig("inflation-stopping"))
+    values.update(dt="0.08", af=str(target))
+    write_params(work / "params.txt", values)
+    command(["./inflation_easy"], cwd=work, timeout=RUN_TIMEOUT)
+    final_time, final_a = numeric_rows(work / "results/sf.dat")[-1][:2]
+    if not (final_time > 0 and final_a >= target):
+        raise AssertionError(
+            f"Inflation stopped at t={final_time}, a={final_a} for target a={target}"
+        )
+    print(f"PASS inflation stopping: t={final_time}, a={final_a}, target={target}")
+
+
 def invalid_runtime_case(
     work: Path,
     build_cfg: BuildConfig,
@@ -1120,6 +1135,8 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
     matrix.run(order6, RunConfig("order6"))
 
     scalar_work = matrix.ensure(scalar)
+    check_inflation_stopping(scalar_work, scalar)
+    matrix.run_count += 1
     for key in ("output_freq", "output_infrequent_freq", "nbins"):
         invalid_runtime_case(scalar_work, scalar, RunConfig("invalid"), key, "0")
         print(f"PASS runtime rejection: {key}=0")
