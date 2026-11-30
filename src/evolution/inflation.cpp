@@ -149,27 +149,27 @@ void evolution::apply_inflation_leapfrog_kick(double step_size) {
 #pragma omp parallel for collapse(3)
 #endif
     for (int i=0; i<N; ++i)
-    for (int j=0; j<N; ++j)
-    for (int k=0; k<N; ++k) {
-        const size_t id = idx(i,j,k);
+        for (int j=0; j<N; ++j)
+            for (int k=0; k<N; ++k) {
+                const size_t id = idx(i,j,k);
 
-        // Build gradients once and reuse them for all tensor components.
-        ScalarGradient gradient;
-        compute_scalar_gradient(i, j, k, gradient);
+                // Build gradients once and reuse them for all tensor components.
+                ScalarGradient gradient;
+                compute_scalar_gradient(i, j, k, gradient);
 
-        // Form the six stored components of the symmetric source in double precision.
-        const double gx = gradient.component[0];
-        const double gy = gradient.component[1];
-        const double gz = gradient.component[2];
+                // Form the six stored components of the symmetric source in double precision.
+                const double gx = gradient.component[0];
+                const double gy = gradient.component[1];
+                const double gz = gradient.component[2];
 
-        const double source[6] = {gx*gx, gy*gy, gz*gz, gx*gy, gx*gz, gy*gz};
-        for (int c = 0; c < 6; ++c) {
-            const double force = laplacian_coefficient * spatial::laplacian(i,j,k,hij[c])
-                               + tensor_source_prefactor * source[c];
-            hijd[c][id] = static_cast<float>(evolution::damped_kick(
-                hijd[c][id], force, step_size, 0.5 * step_size * friction));
-        }
-    }
+                const double source[6] = {gx*gx, gy*gy, gz*gz, gx*gy, gx*gz, gy*gz};
+                for (int c = 0; c < 6; ++c) {
+                    const double force = laplacian_coefficient * spatial::laplacian(i,j,k,hij[c])
+                        + tensor_source_prefactor * source[c];
+                    hijd[c][id] = static_cast<float>(evolution::damped_kick(
+                        hijd[c][id], force, step_size, 0.5 * step_size * friction));
+                }
+            }
 #endif
 
     ad += 0.5 * step_size * ad2;

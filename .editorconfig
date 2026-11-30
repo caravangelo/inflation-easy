@@ -1,0 +1,3 @@
+[*.{cpp,cc,cxx,h,hh,hpp,hxx}]
+indent_style = space
+indent_size = 4

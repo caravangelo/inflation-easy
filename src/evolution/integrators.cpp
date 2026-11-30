@@ -34,10 +34,10 @@ void apply_leapfrog_drift(double step_size) {
 #pragma omp parallel for collapse(4)
 #endif
     for (int comp = 0; comp < 6; ++comp)
-    LOOP {
-        hij[comp][idx(i,j,k)] += static_cast<float>(
-            step_size * hijd[comp][idx(i,j,k)]);
-    }
+        LOOP {
+            hij[comp][idx(i,j,k)] += static_cast<float>(
+                step_size * hijd[comp][idx(i,j,k)]);
+        }
 #endif
 
     a += step_size * ad;

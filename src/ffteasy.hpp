@@ -86,8 +86,8 @@ inline void fftcn(T f[], int ndims, int size[], int forward) {
     for (dim = ndims - 1; dim >= 0; --dim) {
         planesize *= size[dim];
         for (i = 0; i < totalsize; i += planesize)
-        for (j = 0; j < skip; ++j)
-        fftc1<T>(f + 2*(i + j), size[dim], skip, forward);
+            for (j = 0; j < skip; ++j)
+                fftc1<T>(f + 2*(i + j), size[dim], skip, forward);
         skip *= size[dim];
     }
 }
@@ -164,7 +164,7 @@ inline void fftrn(T f[], T fnyquist[], int ndims, int size[], int forward) {
     if (forward == 1) {
         fftcn<T>(f, ndims, size, 1);
         for (i = 0; i < totalsize / size[ndims - 1]; ++i)
-        cnyquist[i] = c[i * size[ndims - 1]];
+            cnyquist[i] = c[i * size[ndims - 1]];
     }
 
     for (index = 0; index < totalsize; index += size[ndims - 1]) {
