@@ -341,7 +341,7 @@ void run_post_inflation_loop(FILE* output_log) {
         }
     }
 
-    printf("Saving final inflaton data\n");
+    printf("Saving final post-inflation data\n");
     fflush(output_log);
     save_post_inflation(1);
     // Note: save_post_inflation() performs a temporary sync/desync for output.

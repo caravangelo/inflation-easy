@@ -266,6 +266,9 @@ make test-sanitizers
 make test-release
 ```
 
+The release target includes the [single-mode hilltop benchmark](tests/convergence_tests/README.md), including time and space refinement and a small-amplitude linear-theory comparison. It also requires Matplotlib.
+
+
 For a source-only architectural change, compare every deterministic output in
 the dedicated equivalence matrix against the pinned reference revision:
 

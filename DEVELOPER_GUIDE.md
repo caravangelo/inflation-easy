@@ -46,7 +46,7 @@ A run proceeds as follows:
 3. `run_deltaN_loop()` (optional) converts each site to e-fold time in `initializeN()`, integrates every site to `phiref`, and `saveN()` subtracts the mean local expansion to form zeta.
 4. `run_post_inflation_loop()` (optional) maps zeta to the Newtonian potential in `initialize_post_inflation()` and evolves the potential and the tensors.
 
-The table below links the equations of the manuscript to their implementation. Equation numbers refer to the resubmitted manuscript of 19 October 2026 (Overleaf commit `ef83d27`) and may change in later versions; the source comments do not depend on them.
+The table below links the equations of the manuscript to their implementation. Equation numbers refer to the revised CPC manuscript (Overleaf commit `7114bd4`) and may change in later versions; the source comments do not depend on them.
 
 | Manuscript equation | Implementation |
 | --- | --- |
@@ -55,7 +55,7 @@ The table below links the equations of the manuscript to their implementation. E
 | Effective momentum, Eq. (12), and its higher-order versions | `spatial_discretization.h`: `effective_component_squared()` |
 | Constant-step rescaling `dt a^(s-1)` (Sec. 3.3) | `evolution.cpp`: `inflation_code_time_step()` |
 | Local e-fold equation, Eq. (21); zeta from N, Eq. (20) | `deltaN.cpp`: `compute_deltaN_rhs()`, `apply_deltaN_leapfrog_kick()`; `output.cpp`: `saveN()` |
-| Tensor equation with inflationary source, Eqs. (31), (39) | `inflation.cpp`: tensor part of both kernels |
+| Tensor equation, inflationary source and code units, Eqs. (27), (31), (39) | `inflation.cpp`: tensor part of both kernels |
 | Bardeen equation, Eq. (32); initial data, Eq. (33) | `post_inflation.cpp`; `initialize.cpp`: `initialize_post_inflation()` |
 | Post-inflationary source, Eq. (34) | `post_inflation.cpp` (the code accumulates `-S_ij` and multiplies by `-2`) |
 | TT projector, Eq. (41); spectra normalization, Eq. (35) | `output.cpp`: `write_gw_spectrum_impl()` |
@@ -131,3 +131,15 @@ For a source-only refactor, also run `tests/refactor_equivalence.py` against the
 pre-refactor revision and require byte-for-byte agreement of deterministic outputs.
 
 New physics modules should include a focused validation case and a brief statement of their regime of applicability.
+
+### Reading the scalar convergence check
+
+Start with [the benchmark equations and acceptance criteria](tests/convergence_tests/README.md).
+For the rescaled scalar wave and acceleration equations, follow
+`apply_inflation_leapfrog_kick` and `compute_inflation_rhs` in
+`src/evolution/inflation.cpp`. Both use the stencil-consistent gradient energy
+in the Friedmann acceleration. For the optional flat-gauge mass shift, follow
+`compute_background` and `compute_linear_metric_correction` in
+`src/evolution/linear_metric.cpp`. The first reconstructs the mean field,
+velocity and acceleration at the field time. The second converts the cosmic-time
+mass shift into the coefficient multiplying the local field minus its mean.

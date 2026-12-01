@@ -1,3 +1,48 @@
+InflationEasy v1.2.0 - minor bug fixes and convergence benchmark
+
+This release fixes several minor bugs in v1.1.3 and adds a convergence
+benchmark. For typical use, results are nearly unchanged. In the default
+numerical example (128^3, seed 8), the peaks of the delta-N curvature power
+spectrum and of Omega_GW change by about 4% relative to v1.1.3, and the peak
+of the post-inflationary tensor power spectrum by about 13%.
+
+Bug fixes
+- Post-inflationary tensor source: correct the yz mixed derivative of the
+  second-order stencil.
+- Leapfrog integrator: treat the friction term with a Crank-Nicolson
+  update and keep the half-step offset between fields and velocities when
+  the time step changes (contributed by N. Ijaz). Fields and velocities are
+  now synchronized at the end of inflation and when handed to the delta-N
+  stage.
+- Delta-N: locate the crossing of the reference surface within each step,
+  instead of at the end of the step, and freeze each patch once it has
+  crossed. This removes a step-size error in zeta.
+- Adaptive RK45: normalize the error estimate over active delta-N patches
+  and cap the step size.
+- Numerical potentials: use the correct interpolation interval at the
+  lowest tabulated field value.
+- Output filtering: apply the lower and upper Fourier cutoffs independently
+  and preserve the homogeneous mode of the field and velocity.
+- Correct the bounds of the logarithmic histograms.
+
+New checks and options
+- With output_box3D = 1, the full 3D zeta field is now written to results/boxN.dat.
+- The code now records how many patches reached the delta-N reference
+  surface: results/deltaN_completed.bin, two new columns (completed and total
+  patches) in histogramtimesN.dat, and results/deltaN_incomplete.dat if any
+  patch is incomplete. The zeta histogram uses completed patches only.
+- By default, the post-inflationary stage does not start if any delta-N patch
+  is incomplete. The new run-time key incomplete_deltaN_policy (stop, zero or
+  lower_bound) changes this; continuing writes a warning file.
+- The post-inflationary time step is checked against the Courant condition
+  at startup.
+- New convergence benchmark, make test-hilltop: it checks the convergence
+  order of the time integrators and spatial stencils and compares the
+  lattice evolution with linear theory. See tests/convergence_tests/README.md.
+
+Input tables are unchanged. Existing output files keep their format, except
+for the two new columns in histogramtimesN.dat.
+
 InflationEasy v1.1.3 - source documentation improvements
 
 This release improves the source documentation of the inflationary,

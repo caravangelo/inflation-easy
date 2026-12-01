@@ -1656,6 +1656,9 @@ void saveN(FILE* output_log)
 
     histogramsN(completed);
 
+    if (output_box3D)
+        boxN();
+
     if (output_box2D)
         box2dN();
 

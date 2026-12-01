@@ -332,6 +332,8 @@ def expected_outputs(build_cfg: BuildConfig, run_cfg: RunConfig) -> set[str]:
             expected.add("spectraN.dat")
         if run_cfg.output_box2d:
             expected.add("snapshots_2d_deltaN.dat")
+        if run_cfg.output_box3d:
+            expected.add("boxN.dat")
         if run_cfg.output_log:
             expected.update({"spectraLOG.dat", "histogramLOG.dat", "histogramtimesLOG.dat"})
 
@@ -688,7 +690,19 @@ def validate_outputs(work: Path, build_cfg: BuildConfig, run_cfg: RunConfig) -> 
             if run_cfg.expect_incomplete_delta_n != (0 in mask):
                 raise AssertionError("Unexpected deltaN completion fraction")
             continue
-        numeric_rows(results / relative)
+        rows = numeric_rows(results / relative)
+        if relative == "boxN.dat":
+            n = build_cfg.n
+            if len(rows) != n**3 or len(rows[0]) != 1:
+                raise AssertionError("Expected one zeta value per lattice site in boxN.dat")
+            mask = (results / "deltaN_completed.bin").read_bytes()
+            if any(row[0] != 0.0 for row, completed in zip(rows, mask) if not completed):
+                raise AssertionError("Incomplete patches must have zero zeta in boxN.dat")
+            if run_cfg.output_box2d:
+                i = min(5, n - 1) if n < 64 else 50
+                plane = rows[i * n**2 : (i + 1) * n**2]
+                if plane != numeric_rows(results / "snapshots_2d_deltaN.dat"):
+                    raise AssertionError("3D zeta field disagrees with the saved 2D slice")
 
     time_files = ["sf.dat"]
     if run_cfg.output_spectra:
@@ -1249,6 +1263,7 @@ def run_ci_tier(repo: Path, root: Path) -> tuple[int, int]:
             "incomplete-deltaN-masking",
             delta_n_step=0.00001,
             delta_n_end=0.0001,
+            output_box3d=1,
             expect_incomplete_delta_n=True,
         ),
     )
@@ -1399,6 +1414,7 @@ def run_release_tier(repo: Path, root: Path) -> tuple[int, int]:
             "incomplete-deltaN-masking",
             delta_n_step=0.00001,
             delta_n_end=0.0001,
+            output_box3d=1,
             expect_incomplete_delta_n=True,
         ),
     )
