@@ -53,7 +53,7 @@ In `results/`:
 - `spectraN.dat`: power spectrum of ζ;
 - `histogramN.dat` and `histogramtimesN.dat`: one-point distribution of ζ (see below for the normalization);
 - `snapshots_2d_deltaN`: a 2D slice of ζ (if 2D outputs are enabled);
-- `boxN`: the full 3D field of ζ (if 3D outputs are enabled);
+- `boxN.dat`: the full 3D field of ζ, written if `output_box3D = 1` (incomplete patches are set to ζ = 0, as in the 2D slice). For large lattices this file is large (about 49 MB in a 128³ analytical run).
 - `deltaN_completed.bin` and, if needed, `deltaN_incomplete.dat`: completion diagnostics (below).
 
 ## Incomplete patches

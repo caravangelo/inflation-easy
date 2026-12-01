@@ -26,6 +26,7 @@ Bug fixes
 - Correct the bounds of the logarithmic histograms.
 
 New checks and options
+- With output_box3D = 1, the full 3D zeta field is now written to results/boxN.dat.
 - The code now records how many patches reached the delta-N reference
   surface: results/deltaN_completed.bin, two new columns (completed and total
   patches) in histogramtimesN.dat, and results/deltaN_incomplete.dat if any
