@@ -16,7 +16,7 @@ From the repository root:
 
     make test-hilltop
 
-Requirements: Git, make, a C++17 compiler, and Python 3 with NumPy, SciPy and Matplotlib. The target compiles 12 small builds (16³ to 128³, three stencils) and runs 60 measurements plus the linear check. It takes a few minutes on a laptop. The benchmark is also part of `make test-release`.
+Requirements: Git, make, a C++17 compiler, and Python 3 with NumPy, SciPy and Matplotlib. The target compiles 12 small builds (16³ to 128³, three stencils) and runs 60 measurements plus the linear check. The reference run took 47 seconds including all builds (macOS, Clang 21.1.2, four OpenMP threads). The benchmark is also part of `make test-release`.
 
 The test passes if the command exits with status 0.
 
@@ -28,12 +28,14 @@ Fitted convergence orders from a reference run (macOS, Clang 21, 4 OpenMP thread
 |---|---|---:|---:|
 | Time step (64³ / 128³) | Leapfrog | 2 | 2.001 / 2.001 |
 | | RK4 | 4 | 3.995 / 3.995 |
-| | RK45 | 5 | 5.037 / 5.069 |
+| | RK45 | 5 | 5.037 / 5.068 |
 | Lattice spacing (64³ → 128³) | 2nd-order stencil | 2 | 1.994 |
 | | 4th-order stencil | 4 | 3.977 |
 | | 6th-order stencil | 6 | 5.959 |
 
-In the linear check, halving the initial amplitude from 0.002 to 0.001 reduces the normalized residual from about 4.0×10⁻⁷ to 1.0×10⁻⁷, a factor of four.
+The maximum spatial step sensitivity was 0.020%, for the sixth-order stencil.
+
+In the linear check, halving the initial amplitude from 0.002 to 0.001 reduces the normalized residual from 3.98×10⁻⁷ to 9.96×10⁻⁸, a factor of four.
 
 The test fails unless:
 - all errors are positive and decrease under refinement;
