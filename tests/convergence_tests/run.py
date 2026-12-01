@@ -22,6 +22,7 @@ from report import report
 HERE = Path(__file__).resolve().parent
 K = math.pi
 END = 0.25
+AMPS = (1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.2)
 FIELDS = "revision study N stencil method steps amplitude reference velocity reference_velocity absolute_error".split()
 
 
@@ -41,7 +42,7 @@ def solve(rhs, state):
     return solution
 
 
-def reference(q):
+def reference(q, amplitude=0.05):
     """Exact invariant subspace of the quadratic potential, including mode energy."""
 
     def rhs(time, state):
@@ -57,7 +58,7 @@ def reference(q):
             -2 * ad / a * Ad + (0.015 * a * a - q) * A,
         )
 
-    b, bd, A = 0.0935, 0.000796, 0.05
+    b, bd, A = 0.0935, 0.000796, amplitude
     ad = math.sqrt((1 - 0.0075 * (b * b + A * A / 2) + q * A * A / 4 + bd * bd / 2) / 3)
     return solve(rhs, (1, ad, b, bd, A, 0)).y[-2:, -1]
 
@@ -79,6 +80,37 @@ def linear_reference(q):
         return Ad, -2 * ad / a * Ad + (0.015 * a * a - q) * A
 
     return solve(mode, (1, 0)).y[:, -1]
+
+
+def linear_check(q, measure, output):
+    transfer = linear_reference(q)
+    exact_errors = []
+    linear_errors = []
+    with (output / "linear.csv").open("x", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow("initial_A A Ad exact_A exact_Ad linear_A linear_Ad".split())
+        for amplitude in AMPS:
+            state = measure("RK45", 32, amplitude)
+            exact = reference(q, amplitude)
+            linear = amplitude * transfer
+            writer.writerow([amplitude, *state, *exact, *linear])
+            for target, errors in ((exact, exact_errors), (linear, linear_errors)):
+                dA, dAd = state - target
+                errors.append(math.hypot(dA, dAd / K) / amplitude)
+
+    with (output / "linear_exact_curve.csv").open("x", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["initial_A", "exact_A", "exact_Ad"])
+        for amplitude in np.geomspace(7e-6, 0.3, 50):
+            writer.writerow([amplitude, *reference(q, amplitude)])
+
+    amplitudes = np.array(AMPS)
+    fit = amplitudes >= 1e-4
+    slope = np.polyfit(np.log(amplitudes[fit]), np.log(np.array(linear_errors)[fit]), 1)[0]
+    print(f"Maximum normalized lattice-exact error: {max(exact_errors):.6e}")
+    print(f"Normalized lattice-linear error slope: {slope:.6f}")
+    if not np.all(np.array(exact_errors) < 1e-11) or not abs(slope - 2) <= 0.05:
+        raise ValueError(f"Exact errors {exact_errors}; linear-fit slope {slope}")
 
 
 def replace(path, old, new):
@@ -223,38 +255,10 @@ def main():
                             for steps in (8, 10, 12, 16, 24, 32):
                                 record("time", method, steps, target)
                         if n == 64:
-                            linear = linear_reference(q)
-                            with (args.output / "linear.csv").open("x") as f:
-                                table = csv.writer(f)
-                                table.writerow(
-                                    [
-                                        "initial_A",
-                                        "A",
-                                        "Ad",
-                                        "linear_A",
-                                        "linear_Ad",
-                                        "error_per_initial_A",
-                                    ]
-                                )
-                                for initial in (0.002, 0.001):
-                                    state = measure("RK45", 32, initial)
-                                    delta = state / initial - linear
-                                    table.writerow(
-                                        [
-                                            initial,
-                                            *state,
-                                            *(initial * linear),
-                                            math.hypot(delta[0], delta[1] / K),
-                                        ]
-                                    )
+                            linear_check(q, measure, args.output)
                     for steps in (16, 32):
                         record("space", "RK45", steps, continuum)
     report(args.output / "measurements.csv", args.output)
-    residuals = np.genfromtxt(args.output / "linear.csv", delimiter=",", names=True)[
-        "error_per_initial_A"
-    ]
-    if not (0 < residuals[1] < 1e-6 and 3.5 < residuals[0] / residuals[1] < 4.5):
-        raise ValueError(f"64^3 RK45 small-amplitude residuals: {residuals}")
 
 
 if __name__ == "__main__":
