@@ -1,6 +1,6 @@
 # δN calculation of ζ
 
-After the lattice evolution of inflation, InflationEasy can compute the curvature perturbation ζ nonperturbatively with the δN formalism (Section 3.4 of the paper). Each lattice site is evolved as an independent homogeneous universe, using its local number of e-folds N as time, until it reaches a common reference surface selected by φ_ref. The curvature perturbation is then ζ = N − ⟨N⟩, where N is the number of e-folds needed by each site to reach the surface.
+After the lattice evolution of inflation, InflationEasy can compute the curvature perturbation ζ nonperturbatively with the δN formalism. Each lattice site is evolved as an independent homogeneous universe, using its local number of e-folds N as time, until it reaches a common reference surface selected by φ_ref. The curvature perturbation is then ζ = N − ⟨N⟩, where N is the number of e-folds needed by each site to reach the surface.
 
 The calculation is enabled at compile time with `perform_deltaN 1` in [parameters.h](../src/parameters.h) (the default).
 

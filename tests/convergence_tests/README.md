@@ -1,6 +1,6 @@
 # Convergence benchmark (scalar hilltop mode)
 
-This benchmark checks that the scalar evolution of InflationEasy converges at the expected order as the time step and the lattice spacing are reduced, and that it reproduces linear theory for small fluctuations. It is described in Appendix A of the InflationEasy paper.
+This benchmark checks that the scalar evolution of InflationEasy converges at the expected order as the time step and the lattice spacing are reduced, and that it reproduces linear theory for small fluctuations.
 
 ## What it tests
 
@@ -50,7 +50,7 @@ Each run writes a new directory inside `hilltop-results/` containing:
 - `measurements.csv`: the 60 measured and reference amplitudes and velocities, and the error of each measurement;
 - `linear.csv`: the lattice and linear-theory results of the linear check;
 - `orders.txt`: the fitted orders;
-- `hilltop_convergence.pdf` and `.png`: the figure of Appendix A;
+- `hilltop_convergence.pdf` and `.png`: the convergence figure;
 - `environment.json`: the tested revision, compiler, build flags, thread count and Python package versions.
 
 To redraw the figure from an existing run:
