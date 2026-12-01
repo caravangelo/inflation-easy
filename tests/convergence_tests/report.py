@@ -12,6 +12,37 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
+def plot_linear(directory, output):
+    data = np.genfromtxt(directory / "linear.csv", delimiter=",", names=True)
+    curve = np.genfromtxt(directory / "linear_exact_curve.csv", delimiter=",", names=True)
+    a = data["initial_A"]
+    smooth = curve["initial_A"]
+    linear_a = data["linear_A"][0] / a[0]
+    linear_ad = data["linear_Ad"][0] / a[0]
+
+    def linear_error(value, velocity, initial):
+        return np.hypot(value / initial - linear_a, (velocity / initial - linear_ad) / math.pi)
+
+    exact_error = np.hypot(data["A"] - data["exact_A"], (data["Ad"] - data["exact_Ad"]) / math.pi) / a
+    fig, (mode, residual) = plt.subplots(1, 2, figsize=(5.4, 2.75), layout="constrained")
+    circles = dict(marker="o", ls="none", mfc="none", mew=0.9, ms=5.5, color="#ae4e1b")
+    mode.semilogx(smooth, curve["exact_A"] / smooth, "-", color="#176491", lw=1, label="Exact")
+    mode.axhline(linear_a, ls="--", color="0.3", lw=0.9, label="Linear")
+    mode.semilogx(a, data["A"] / a, **circles, label="Lattice")
+    mode.set(xlabel=r"$A(0)$", ylabel=r"$A/A(0)$ at $\tilde\tau=0.25$", title="Mode amplitude")
+    residual.loglog(smooth, linear_error(curve["exact_A"], curve["exact_Ad"], smooth),
+                    "-", color="#176491", lw=1, label="Exact $-$ linear")
+    residual.loglog(a, linear_error(data["A"], data["Ad"], a), **circles, label="Lattice $-$ linear")
+    residual.loglog(a, exact_error, "s", mfc="none", mew=0.9, ms=4.5, color="#197457", label="Lattice $-$ exact")
+    residual.set(xlabel=r"$A(0)$", ylabel=r"$\sqrt{\Delta A^2+k^{-2}\Delta A^{\prime 2}}\,/\,A(0)$",
+                 title="Residual", ylim=(1e-14, 1e-1))
+    for ax in (mode, residual):
+        ax.legend(frameon=False, loc="upper left")
+    fig.savefig(output / "hilltop_linear.pdf")
+    fig.savefig(output / "hilltop_linear.png", dpi=180)
+    plt.close(fig)
+
+
 def report(csv_path, output):
     with csv_path.open() as stream:
         rows = list(csv.DictReader(stream))
@@ -60,7 +91,7 @@ def report(csv_path, output):
                 lw=1.0,
             )
         name = {"leapfrog": "Leapfrog", "RK4": "RK4", "RK45": "RK45"}[method]
-        axes[0].text(dt[3], y[3] * 0.12, f"{name} ($p={p}$)", color=color,
+        axes[0].text(dt[3], y[3] * 0.4, f"{name} ($p={p}$)", color=color,
                      ha="left", va="top")
         axes[0].loglog(dt, 3 * y[2] * (dt / dt[2]) ** p, "--", color=color, lw=0.9)
     for n, marker in ((64, "o"), (128, "+")):
@@ -104,6 +135,9 @@ def report(csv_path, output):
     for fmt in ("pdf", "png"):
         fig.savefig(output / f"hilltop_convergence.{fmt}", dpi=180)
     plt.close(fig)
+    # Older convergence runs predate the amplitude scan.
+    if (csv_path.parent / "linear_exact_curve.csv").exists():
+        plot_linear(csv_path.parent, output)
     (output / "orders.txt").write_text("\n".join(results) + "\n")
     print("\n".join(results))
 

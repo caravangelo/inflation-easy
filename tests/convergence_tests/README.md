@@ -28,32 +28,35 @@ Fitted convergence orders from a reference run (macOS, Clang 21, 4 OpenMP thread
 |---|---|---:|---:|
 | Time step (64³ / 128³) | Leapfrog | 2 | 2.001 / 2.001 |
 | | RK4 | 4 | 3.995 / 3.995 |
-| | RK45 | 5 | 5.037 / 5.068 |
+| | RK45 | 5 | 5.037 / 5.069 |
 | Lattice spacing (64³ → 128³) | 2nd-order stencil | 2 | 1.994 |
 | | 4th-order stencil | 4 | 3.977 |
 | | 6th-order stencil | 6 | 5.959 |
 
 The maximum spatial step sensitivity was 0.020%, for the sixth-order stencil.
 
-In the linear check, halving the initial amplitude from 0.002 to 0.001 reduces the normalized residual from 3.98×10⁻⁷ to 9.96×10⁻⁸, a factor of four.
+Across ten initial amplitudes from 10⁻⁵ to 0.2, the maximum normalized lattice–exact residual E/A(0) was 5.48×10⁻¹², at A(0) = 10⁻⁵. The normalized lattice–linear residual had a fitted log–log slope of 1.997474 for A(0) ≥ 10⁻⁴.
 
 The test fails unless:
 - all errors are positive and decrease under refinement;
 - each fitted order is within 0.2 of the expected value (time step: fit over all six step counts; lattice spacing: finest pair of lattices);
 - halving the number of time steps in the spatial study changes each error by at most 0.1%;
-- the linear-check ratio is between 3.5 and 4.5, and the residual at the smaller amplitude is below 10⁻⁶.
+- E(lattice, exact)/A(0) is below 10⁻¹¹ at every sampled amplitude;
+- the log–log slope of E(lattice, linear)/A(0) against A(0), fitted for A(0) ≥ 10⁻⁴, is within 0.05 of 2.
 
 ## Output files
 
 Each run writes a new directory inside `hilltop-results/` containing:
 
 - `measurements.csv`: the 60 measured and reference amplitudes and velocities, and the error of each measurement;
-- `linear.csv`: the lattice and linear-theory results of the linear check;
+- `linear.csv`: lattice, exact and linear-theory amplitudes and velocities at the ten sampled initial amplitudes;
+- `linear_exact_curve.csv`: exact amplitudes and velocities for 50 logarithmically spaced initial amplitudes from 7×10⁻⁶ to 0.3;
 - `orders.txt`: the fitted orders;
 - `hilltop_convergence.pdf` and `.png`: the convergence figure;
+- `hilltop_linear.pdf` and `.png`: mode amplitude and normalized residuals from the amplitude scan;
 - `environment.json`: the tested revision, compiler, build flags, thread count and Python package versions.
 
-To redraw the figure from an existing run:
+To redraw the figures from an existing run:
 
     python3 tests/convergence_tests/report.py hilltop-results/<run>/measurements.csv <output-directory>
 
@@ -67,7 +70,7 @@ At the final time τ̃ = 0.25, the amplitude A is measured as half the differenc
 
 - **Time refinement** uses the second-order stencil and a reference computed with its discrete eigenvalue, q = [2 sin(kΔx/2)/Δx]², so that only the time-integration error remains. Each integrator takes 8, 10, 12, 16, 24 and 32 equal steps, on 64³ and 128³ lattices. Leapfrog starts and ends with a half drift. For RK45, each step is fixed to the requested size and must be accepted by the controller, so the measured order is that of the fifth-order update.
 - **Spatial refinement** uses a reference with the continuum eigenvalue q = k², 32 RK45 steps, and lattices from 16³ to 128³.
-- **Linear check** evolves the homogeneous background without the mode and solves the linear mode equation on it, on a 64³ lattice with the matched discrete eigenvalue.
+- **Linear check** uses 32 RK45 steps on a 64³ lattice with the second-order stencil. For each initial amplitude, the exact reference includes the mode energy in the expansion, starting with the Friedmann constraint. The linear reference evolves the mode on the homogeneous background. Both use the matched discrete eigenvalue.
 
 ## Scope
 
