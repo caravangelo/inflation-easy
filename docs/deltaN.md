@@ -53,7 +53,6 @@ In `results/`:
 - `spectraN.dat`: power spectrum of ζ;
 - `histogramN.dat` and `histogramtimesN.dat`: one-point distribution of ζ (see below for the normalization);
 - `snapshots_2d_deltaN`: a 2D slice of ζ (if 2D outputs are enabled);
-- `boxN`: the full 3D field of ζ (if 3D outputs are enabled);
 - `deltaN_completed.bin` and, if needed, `deltaN_incomplete.dat`: completion diagnostics (below).
 
 ## Incomplete patches

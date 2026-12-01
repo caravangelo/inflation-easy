@@ -381,7 +381,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument(
         "--reference",
-        default="1f77d38d043ba44742cac278d8f3b45e9f569c09",
+        default="69db4ac8f055c62c1b699828b0ad1781a5e55dad",
         help="Reference Git revision (default: %(default)s)",
     )
     parser.add_argument(
