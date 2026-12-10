@@ -190,14 +190,19 @@ def report_extended(directory, output):
             check(f"{label} {quantity} finest triple", errors[:, col], orders[-1, col], target)
         return errors[:, -1]
 
-    plt.rcParams.update({"font.size": 8, "axes.titlesize": 8.5, "legend.fontsize": 7})
-    fig, axes = plt.subplots(1, 3, figsize=(7.1, 2.85))
-    fig.subplots_adjust(left=.085, right=.985, bottom=.31, top=.88, wspace=.34)
+    plt.rcParams.update({"font.size": 8, "axes.titlesize": 8.5, "legend.fontsize": 7.5})
+    fig, axes = plt.subplots(3, 2, figsize=(5.4, 5.5), layout="constrained")
     plotted = []
 
-    def trace(panel, label, x, y, color, style, marker):
-        plotted.extend((panel, label, h, e) for h, e in zip(x, y))
-        axes[panel].loglog(x/x[0], y, style, marker=marker, mfc="none", lw=1, ms=4, color=color)
+    def trace(row, col, label, x, y, color, order, marker="o", guide=True):
+        plotted.extend((row, label, h, e) for h, e in zip(x, y))
+        # Plot finest first so the expected-order guide follows the manuscript anchor.
+        indices = np.argsort(x)
+        x, y = x[indices], y[indices]
+        ax = axes[row, col]
+        ax.loglog(x, y, color=color, marker=marker, mfc="none", mew=0.9, ms=5, lw=1.0)
+        if guide:
+            ax.loglog(x, 3 * y[0] * (x / x[0])**order, "--", color=color, lw=0.9)
 
     with (directory / "crossings.csv").open() as stream:
         patches = {}
@@ -219,13 +224,13 @@ def report_extended(directory, output):
             errors.append(np.sqrt(np.mean(np.diff(centered, axis=1)**2)))
         for quantity, e in (("N", raw_errors), ("zeta", errors)):
             check(f"A {method} {quantity}", np.array(e), np.polyfit(np.log(h), np.log(e), 1)[0], p)
-        trace(0, method, h, np.array(errors), color, "-", "o")
+        trace(0, 0, method, h, np.array(errors), color, p)
 
     counts = np.array([8, 16, 32, 64, 128, 256])
     for method, target, color in zip(methods, (2, 4, 5), colors):
         rows = [samples["B", "time", 64, 2, method, count] for count in counts]
         errors = self_orders(f"B time {method}", [state(r) for r in rows], target)
-        trace(1, method, 0.25/counts[:-1], errors, color, "-", "o")
+        trace(1, 0, method, 0.25/counts[:-1], errors, color, target)
     coupled_sizes = np.array([32, 64, 128, 256])
     harmonic = samples["B", "space", 256, 6, "RK45", 64]
     ratios = [abs(float(harmonic[key])/float(harmonic["A1"])) for key in ("A2", "A3")]
@@ -236,13 +241,14 @@ def report_extended(directory, output):
             return np.array([state(samples["B", "space", n, p, "RK45", count]) for n in coupled_sizes])
         fine = self_orders(f"B space stencil {p}", spatial_states(64), p)
         sensitivity(f"B stencil {p}", fine, np.linalg.norm(np.diff(spatial_states(32), axis=0), axis=1))
-        trace(1, f"stencil {p}", 10/coupled_sizes[:-1], fine, color, "--", "s")
+        trace(1, 1, f"stencil {p}", 10/coupled_sizes[:-1], fine, color, p)
 
     for method, target, color in zip(methods, (2, 4, 5), colors):
         for n in (64, 128):
             y = np.array([residual(samples["C", "time", n, 2, method, s]) for s in steps])
             check(f"C double {method} {n}^3", y, np.polyfit(np.log(0.25/steps), np.log(y), 1)[0], target)
-            trace(2, f"{method} {n}^3", 0.25/steps, y, color, "-", "o" if n == 64 else "+")
+            trace(2, 0, f"{method} {n}^3", 0.25/steps, y, color, target,
+                  marker="o" if n == 64 else "+", guide=(n == 64))
             if n == 64:
                 native = np.array([residual(samples["C-native", "time", n, 2, method, s]) for s in steps])
                 native_order = np.polyfit(np.log(0.25/steps), np.log(native), 1)[0]
@@ -276,20 +282,32 @@ def report_extended(directory, output):
             check(f"C native stencil {p} finest pair", native, native_orders[-1], p)
         else:
             check("C native stencil 6 (32 to 64)", native[:-1], native_orders[1], p)
-        trace(2, f"stencil {p}", 10/sizes, y, color, "--", "s")
+        trace(2, 1, f"stencil {p}", 10/sizes, y, color, p)
 
-    for ax, title in zip(axes, ("A   Separate universes", "B   Coupled scalar", "C   Free tensor (double)")):
-        ax.set(title=title, xlabel="Step / coarsest step")
-        ticks = [1/8, 1/4, 1/2, 1] if ax != axes[0] else [1/4, 1/2, 1]
-        ax.set_xticks(ticks, [f"{v:g}" for v in ticks])
-        ax.grid(which="major", alpha=.22)
+    axes[0, 0].set(title=r"$\delta N$: time refinement", xlabel=r"Step $\Delta N$", ylabel=r"Error of $\zeta$")
+    axes[1, 0].set(title="Mode coupling: time refinement", xlabel=r"Time step $\Delta\tilde\tau$", ylabel="Self-convergence error")
+    axes[1, 1].set(title="Mode coupling: space refinement", xlabel=r"Lattice spacing $\Delta\tilde x$", ylabel="Self-convergence error")
+    axes[2, 0].set(title="Tensor modes: time refinement", xlabel=r"Time step $\Delta\tilde\tau$", ylabel=r"Error $E$ of $h$")
+    axes[2, 1].set(title="Tensor modes: space refinement", xlabel=r"Lattice spacing $\Delta\tilde x$", ylabel=r"Error $E$ of $h$")
+    axes[0, 0].set_xticks([1/96, 1/48, 1/24, 1/16], ["1/96", "1/48", "1/24", "1/16"])
+    axes[1, 0].set_xticks([0.25/128, 0.25/32, 0.25/8], ["0.002", "0.0078", "0.0313"])
+    axes[2, 0].set_xticks([0.25/32, 0.25/16, 0.25/8], ["0.0078", "0.0156", "0.0313"])
+    axes[1, 1].set_xticks([10/128, 10/64, 10/32], ["0.078", "0.156", "0.313"])
+    axes[2, 1].set_xticks([10/128, 10/64, 10/32, 10/16], ["0.078", "0.156", "0.313", "0.625"])
+    for ax in axes.flat:
         ax.tick_params(axis="x", which="minor", labelbottom=False)
-    axes[0].set_ylabel("Absolute error")
-    handles = [Line2D([], [], color=c, label=l) for c, l in
-               zip(colors, ("Leapfrog / stencil 2", "RK4 / stencil 4", "RK45 / stencil 6"))]
-    handles += [Line2D([], [], color=".3", ls=ls, marker=m, mfc="none", ms=4, label=l)
-                for ls, m, l in (("-", "o", "Time"), ("--", "s", "Space"), ("-", "+", "Time (C, 128³)"))]
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, handlelength=2)
+        ax.grid(which="major", alpha=0.22)
+
+    legend = axes[0, 1]
+    legend.axis("off")
+    labels = ("Leapfrog / second-order stencil", "RK4 / fourth-order stencil", "RK45 / sixth-order stencil")
+    handles = [Line2D([], [], color=color, lw=1.2, label=label) for color, label in zip(colors, labels)]
+    handles.extend([
+        Line2D([], [], color="0.3", ls="none", marker="o", mfc="none", ms=5, label=r"$64^3$ lattice (time refinement)"),
+        Line2D([], [], color="0.3", ls="none", marker="+", ms=5, label=r"$128^3$ lattice (tensor modes)"),
+        Line2D([], [], color="0.3", ls="--", lw=0.9, label="Expected order"),
+    ])
+    legend.legend(handles=handles, loc="center", frameon=False, fontsize=7.5)
     output.mkdir(parents=True, exist_ok=True)
     with (output / "extended_errors.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
