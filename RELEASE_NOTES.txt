@@ -1,3 +1,12 @@
+InflationEasy v1.2.1
+
+Changes
+  New compile-time switch GW_DOUBLE_PRECISION in parameters.h selects double-precision GW tensor fields (default: single precision, as before); it replaces the commented global float->double macro.
+
+Tests
+  Add separate-universe crossing times, interacting scalar harmonics, and
+  free inflationary tensor propagation to the release convergence suite.
+
 InflationEasy v1.2.0 - minor bug fixes and convergence benchmark
 
 This release fixes several minor bugs in v1.1.3 and adds a convergence

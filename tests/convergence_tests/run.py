@@ -120,7 +120,7 @@ def replace(path, old, new):
     path.write_text(source.replace(old, new))
 
 
-def build_probe(repo, revision, build, n, order, env):
+def export_probe(repo, revision, build, n, order, disabled):
     archive = build / "sources.tar"
     subprocess.run(
         ["git", "-C", repo, "archive", "-o", archive, revision, "src", "Makefile"],
@@ -128,12 +128,7 @@ def build_probe(repo, revision, build, n, order, env):
     )
     shutil.unpack_archive(archive, build)
     header = build / "src/parameters.h"
-    for switch in (
-        "numerical_potential",
-        "calculate_SIGW",
-        "perform_deltaN",
-        "post_inflation",
-    ):
+    for switch in disabled:
         replace(header, f"#define {switch} 1", f"#define {switch} 0")
     replace(header, "const int N = 128;", f"const int N = {n};")
     replace(
@@ -142,6 +137,12 @@ def build_probe(repo, revision, build, n, order, env):
         f"#define SPATIAL_STENCIL_ORDER {order}",
     )
     replace(build / "src/main.cpp", "int main(", "int simulation_main(")
+
+
+def build_probe(repo, revision, build, n, order, env):
+    disabled = ("numerical_potential", "calculate_SIGW", "perform_deltaN", "post_inflation")
+    export_probe(repo, revision, build, n, order, disabled)
+    shutil.copy(HERE / "fixed_steps.h", build / "src/evolution")
     with (build / "src/evolution/inflation.cpp").open("a") as stream:
         stream.write("\n" + (HERE / "hilltop_mode.cpp").read_text())
     subprocess.run(["make", "-s", "-j4"], cwd=build, env=env, check=True)

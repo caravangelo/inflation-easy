@@ -1427,7 +1427,7 @@ void output_parameters()
         info_ = open_output_or_die(name_, mode_);
 
         fprintf(info_, "--------------------------\n");
-        fprintf(info_, "General Program Information\n");
+        fprintf(info_, "General Program Information (InflationEasy v1.2.1)\n");
         fprintf(info_, "-----------------------------\n");
         fprintf(info_, "Grid size=%d^%d\n", N, 3);
         fprintf(info_, "L=%f\n", L);

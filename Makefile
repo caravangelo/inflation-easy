@@ -141,3 +141,9 @@ test-hilltop:
 	python3 tests/convergence_tests/run.py --revision "$(REVISION)" $(if $(HILLTOP_OUTPUT),--output "$(HILLTOP_OUTPUT)")
 
 test-release: test-hilltop
+
+.PHONY: test-extended
+test-extended:
+	python3 tests/convergence_tests/extended.py --revision "$(REVISION)" $(if $(EXTENDED_OUTPUT),--output "$(EXTENDED_OUTPUT)")
+
+test-release: test-extended
