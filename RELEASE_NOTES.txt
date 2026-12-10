@@ -1,4 +1,4 @@
-InflationEasy v1.2.1
+InflationEasy v1.2.1 - 2026-12-10
 
 Changes
   New compile-time switch GW_DOUBLE_PRECISION in parameters.h selects double-precision GW tensor fields (default: single precision, as before); it replaces the commented global float->double macro.
