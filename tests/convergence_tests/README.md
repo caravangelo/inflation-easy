@@ -28,7 +28,7 @@ Fitted convergence orders from a reference run (macOS, Clang 21, 4 OpenMP thread
 |---|---|---:|---:|
 | Time step (64³ / 128³) | Leapfrog | 2 | 2.001 / 2.001 |
 | | RK4 | 4 | 3.995 / 3.995 |
-| | RK45 | 5 | 5.037 / 5.069 |
+| | RK45 | 5 | 5.037 / 5.068 |
 | Lattice spacing (64³ → 128³) | 2nd-order stencil | 2 | 1.994 |
 | | 4th-order stencil | 4 | 3.977 |
 | | 6th-order stencil | 6 | 5.959 |
