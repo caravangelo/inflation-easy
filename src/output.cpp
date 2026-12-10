@@ -475,19 +475,19 @@ static inline void open_output_once(FILE *&fp, int &first, const char *relative_
 // Conversion of tensor time-derivative modes to physical units before projection.
 enum class GwScaleMode {
     None,
-    DoubleThenFloat,
-    FloatMultiply
+    ScaleInDouble,
+    ScaleInTensorPrecision
 };
 
 static inline void load_tensor_component(
-    const std::vector<float> &buf,
-    const float (*nyq)[2 * N],
+    const std::vector<gw_real> &buf,
+    const gw_real (*nyq)[2 * N],
     const bool on_nyquist_plane,
     const int i, const int j2,
     const size_t idx_mode,
     const GwScaleMode scale_mode,
     const double to_phys,
-    float &re, float &im)
+    gw_real &re, gw_real &im)
 {
     if (!on_nyquist_plane) {
         re = buf[idx_mode];
@@ -499,11 +499,11 @@ static inline void load_tensor_component(
 
     if (scale_mode == GwScaleMode::None) return;
 
-    if (scale_mode == GwScaleMode::DoubleThenFloat) {
-        re = (float)((double)re * to_phys);
-        im = (float)((double)im * to_phys);
-    } else { // FloatMultiply
-        const float tp = (float)to_phys;
+    if (scale_mode == GwScaleMode::ScaleInDouble) {
+        re = (gw_real)((double)re * to_phys);
+        im = (gw_real)((double)im * to_phys);
+    } else { // ScaleInTensorPrecision
+        const gw_real tp = (gw_real)to_phys;
         re *= tp;
         im *= tp;
     }
@@ -521,20 +521,20 @@ static inline void load_tensor_component(
 // <h^TT_ij h^TT_ij> = (2 pi)^3 delta(k + k') 2 P_h.
 static void write_gw_spectrum_impl(
     FILE *out,
-    std::vector<float> (&h)[6],
-    float (*hnyq)[N][2 * N],
+    std::vector<gw_real> (&h)[6],
+    gw_real (*hnyq)[N][2 * N],
     const GwScaleMode scale_mode,
     const double to_phys)
 {
     const int numbins = (int)(std::sqrt(3.0) * (N/2)) + 1;
 
     std::vector<int>   numpoints(numbins, 0);
-    std::vector<float> p(numbins, 0.f), f2(numbins, 0.f);
+    std::vector<gw_real> p(numbins, 0.f), f2(numbins, 0.f);
     const std::vector<double>& bin_centers = effective_k_bin_centers();
-    for (int i = 0; i < numbins; ++i) p[i] = static_cast<float>(bin_centers[i]);
+    for (int i = 0; i < numbins; ++i) p[i] = static_cast<gw_real>(bin_centers[i]);
 
     int arraysize[] = {N, N, N};
-    for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, 1);
+    for (int c = 0; c < 6; ++c) fftrn<gw_real>(h[c].data(), &hnyq[c][0][0], 3, arraysize, 1);
 
     // A self-conjugate Nyquist component has no unambiguous sign for the
     // real projector momentum. Modes containing one are retained only as
@@ -548,10 +548,10 @@ static void write_gw_spectrum_impl(
             for (int k = 1; k < N/2; ++k) {
                 int pz = k;
 
-                float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
-                float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
-                float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
-                float kt2 = kx*kx + ky*ky + kz*kz;
+                gw_real kx = static_cast<gw_real>(spatial::effective_momentum_component(px, dx));
+                gw_real ky = static_cast<gw_real>(spatial::effective_momentum_component(py, dx));
+                gw_real kz = static_cast<gw_real>(spatial::effective_momentum_component(pz, dx));
+                gw_real kt2 = kx*kx + ky*ky + kz*kz;
                 if (kt2 == 0.f) continue;
 
                 int bin = spatial::shell_index(px, py, pz);
@@ -559,34 +559,34 @@ static void write_gw_spectrum_impl(
 
                 size_t idx_mode = idx(i, j, 2*k);
 
-                float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
+                gw_real C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
                 for (int l = 0; l < 3; ++l)
                     for (int m = l; m < 3; ++m) {
                         int comp = sym_idx(l, m);
-                        float re, im;
+                        gw_real re, im;
                         load_tensor_component(h[comp], hnyq[comp], false,
                                               0, 0, idx_mode, scale_mode, to_phys, re, im);
                         C_re[l][m] = re; C_im[l][m] = im;
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
                     }
 
-                float inv = 1.0f / std::sqrt(kt2);
-                float kh[3] = {kx*inv, ky*inv, kz*inv};
+                gw_real inv = 1.0f / std::sqrt(kt2);
+                gw_real kh[3] = {kx*inv, ky*inv, kz*inv};
 
-                float P[3][3];
+                gw_real P[3][3];
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b)
                         P[a][b] = (a == b ? 1.f : 0.f) - kh[a]*kh[b];
 
-                float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
-                float T_re = 0.f, T_im = 0.f;
+                gw_real A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
+                gw_real T_re = 0.f, T_im = 0.f;
 
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b) {
-                        float r = 0.f, im = 0.f;
+                        gw_real r = 0.f, im = 0.f;
                         for (int l = 0; l < 3; ++l)
                             for (int m = 0; m < 3; ++m) {
-                                float pal = P[a][l], pbm = P[b][m];
+                                gw_real pal = P[a][l], pbm = P[b][m];
                                 r  += pal * C_re[l][m] * pbm;
                                 im += pal * C_im[l][m] * pbm;
                             }
@@ -599,11 +599,11 @@ static void write_gw_spectrum_impl(
                         T_im += P[l][m] * C_im[l][m];
                     }
 
-                float fp2 = 0.f;
+                gw_real fp2 = 0.f;
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b) {
-                        float Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
-                        float Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
+                        gw_real Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
+                        gw_real Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
                         fp2 += Xr*Xr + Xi*Xi;
                     }
 
@@ -616,10 +616,10 @@ static void write_gw_spectrum_impl(
                 int k  = kk * (N/2);
                 int pz = k;
 
-                float kx = static_cast<float>(spatial::effective_momentum_component(px, dx));
-                float ky = static_cast<float>(spatial::effective_momentum_component(py, dx));
-                float kz = static_cast<float>(spatial::effective_momentum_component(pz, dx));
-                float kt2 = kx*kx + ky*ky + kz*kz;
+                gw_real kx = static_cast<gw_real>(spatial::effective_momentum_component(px, dx));
+                gw_real ky = static_cast<gw_real>(spatial::effective_momentum_component(py, dx));
+                gw_real kz = static_cast<gw_real>(spatial::effective_momentum_component(pz, dx));
+                gw_real kt2 = kx*kx + ky*ky + kz*kz;
                 if (kt2 == 0.f) continue;
 
                 int bin = spatial::shell_index(px, py, pz);
@@ -627,11 +627,11 @@ static void write_gw_spectrum_impl(
 
                 const int j2 = 2*j;
 
-                float C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
+                gw_real C_re[3][3] = {{0}}, C_im[3][3] = {{0}};
                 for (int l = 0; l < 3; ++l)
                     for (int m = l; m < 3; ++m) {
                         int comp = sym_idx(l, m);
-                        float re, im;
+                        gw_real re, im;
                         if (k == 0) {
                             load_tensor_component(h[comp], hnyq[comp], false,
                                                   0, 0, idx(i, j, 0), scale_mode, to_phys, re, im);
@@ -643,23 +643,23 @@ static void write_gw_spectrum_impl(
                         if (m != l) { C_re[m][l] = re; C_im[m][l] = im; }
                     }
 
-                float inv = 1.0f / std::sqrt(kt2);
-                float kh[3] = {kx*inv, ky*inv, kz*inv};
+                gw_real inv = 1.0f / std::sqrt(kt2);
+                gw_real kh[3] = {kx*inv, ky*inv, kz*inv};
 
-                float P[3][3];
+                gw_real P[3][3];
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b)
                         P[a][b] = (a == b ? 1.f : 0.f) - kh[a]*kh[b];
 
-                float A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
-                float T_re = 0.f, T_im = 0.f;
+                gw_real A_re[3][3] = {{0}}, A_im[3][3] = {{0}};
+                gw_real T_re = 0.f, T_im = 0.f;
 
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b) {
-                        float r = 0.f, im = 0.f;
+                        gw_real r = 0.f, im = 0.f;
                         for (int l = 0; l < 3; ++l)
                             for (int m = 0; m < 3; ++m) {
-                                float pal = P[a][l], pbm = P[b][m];
+                                gw_real pal = P[a][l], pbm = P[b][m];
                                 r  += pal * C_re[l][m] * pbm;
                                 im += pal * C_im[l][m] * pbm;
                             }
@@ -672,11 +672,11 @@ static void write_gw_spectrum_impl(
                         T_im += P[l][m] * C_im[l][m];
                     }
 
-                float fp2 = 0.f;
+                gw_real fp2 = 0.f;
                 for (int a = 0; a < 3; ++a)
                     for (int b = 0; b < 3; ++b) {
-                        float Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
-                        float Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
+                        gw_real Xr = A_re[a][b] - 0.5f * P[a][b] * T_re;
+                        gw_real Xi = A_im[a][b] - 0.5f * P[a][b] * T_im;
                         fp2 += Xr*Xr + Xi*Xi;
                     }
 
@@ -686,11 +686,11 @@ static void write_gw_spectrum_impl(
         }
     }
 
-    for (int c = 0; c < 6; ++c) fftrnf(h[c].data(), (float*)hnyq[c], 3, arraysize, -1);
+    for (int c = 0; c < 6; ++c) fftrn<gw_real>(h[c].data(), &hnyq[c][0][0], 3, arraysize, -1);
 
-    const float norm1 = 0.5f * std::pow(L / rescale_B, 3) / std::pow((float)N, 6);
+    const gw_real norm1 = 0.5f * std::pow(L / rescale_B, 3) / std::pow((gw_real)N, 6);
     for (int i = 0; i < numbins; ++i) {
-        if (numpoints[i] > 0) f2[i] /= (float)numpoints[i];
+        if (numpoints[i] > 0) f2[i] /= (gw_real)numpoints[i];
         std::fprintf(out, "%e %d %e\n", p[i], numpoints[i], norm1 * f2[i]);
     }
     std::fprintf(out, "\n");
@@ -716,7 +716,7 @@ void spectraGWdot()
     static int first = 1;
     open_output_once(fp, first, "results/spectraGWdot");
     const double to_phys = rescale_B * std::pow(a, rescale_s - 1.0);
-    write_gw_spectrum_impl(fp, hijd, hijdnyquist_p, GwScaleMode::DoubleThenFloat, to_phys);
+    write_gw_spectrum_impl(fp, hijd, hijdnyquist_p, GwScaleMode::ScaleInDouble, to_phys);
 }
 
 // Write the TT-projected tensor power spectrum during post-inflationary evolution.
@@ -734,8 +734,8 @@ void spectraGWdot_post_inflation()
     static FILE *fp = nullptr;
     static int first = 1;
     open_output_once(fp, first, "results/post_inflation/spectraGWdot");
-    const float to_phys = rescale_B * pow(a, rescale_s - 1.f);
-    write_gw_spectrum_impl(fp, hijd, hijdnyquist_p, GwScaleMode::FloatMultiply, (double)to_phys);
+    const gw_real to_phys = rescale_B * pow(a, rescale_s - 1.f);
+    write_gw_spectrum_impl(fp, hijd, hijdnyquist_p, GwScaleMode::ScaleInTensorPrecision, (double)to_phys);
 }
 
 #endif

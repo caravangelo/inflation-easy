@@ -215,7 +215,7 @@ void apply_post_inflation_leapfrog_kick(double step_size) {
                 for (int c = 0; c < 6; ++c) {
                     const double force = laplacian_coefficient * spatial::laplacian(i,j,k,hij[c])
                         + tensor_source_prefactor * source[c];
-                    hijd[c][id] = static_cast<float>(evolution::damped_kick(
+                    hijd[c][id] = static_cast<gw_real>(evolution::damped_kick(
                         hijd[c][id], force, step_size, half_drag));
                 }
             }
@@ -356,14 +356,14 @@ void compute_post_inflation_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
 #if calculate_SIGW
-    const std::vector<float> (&h_state)[6],
-    const std::vector<float> (&hd_state)[6],
+    const std::vector<gw_real> (&h_state)[6],
+    const std::vector<gw_real> (&hd_state)[6],
 #endif
     std::vector<double>& dfdt,
     std::vector<double>& dfddt,
 #if calculate_SIGW
-    std::vector<float> (&dhdt)[6],
-    std::vector<float> (&dhddt)[6],
+    std::vector<gw_real> (&dhdt)[6],
+    std::vector<gw_real> (&dhddt)[6],
 #endif
     double a_state,
     double ad_state,
@@ -449,32 +449,32 @@ void compute_post_inflation_rhs(
         dhdt[4][id] = hd_state[4][id];
         dhdt[5][id] = hd_state[5][id];
 
-        dhddt[0][id] = static_cast<float>(
+        dhddt[0][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[0]))
             - tensor_friction * static_cast<double>(hd_state[0][id])
             + tensor_source_prefactor * source_xx);
-        dhddt[1][id] = static_cast<float>(
+        dhddt[1][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[1]))
             - tensor_friction * static_cast<double>(hd_state[1][id])
             + tensor_source_prefactor * source_yy);
-        dhddt[2][id] = static_cast<float>(
+        dhddt[2][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[2]))
             - tensor_friction * static_cast<double>(hd_state[2][id])
             + tensor_source_prefactor * source_zz);
-        dhddt[3][id] = static_cast<float>(
+        dhddt[3][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[3]))
             - tensor_friction * static_cast<double>(hd_state[3][id])
             + tensor_source_prefactor * source_xy);
-        dhddt[4][id] = static_cast<float>(
+        dhddt[4][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[4]))
             - tensor_friction * static_cast<double>(hd_state[4][id])
             + tensor_source_prefactor * source_xz);
-        dhddt[5][id] = static_cast<float>(
+        dhddt[5][id] = static_cast<gw_real>(
             laplacian_coefficient
                 * static_cast<double>(spatial::laplacian(i, j, k, h_state[5]))
             - tensor_friction * static_cast<double>(hd_state[5][id])

@@ -38,6 +38,7 @@ class BuildConfig:
     stencil: int = 2
     parallel: int = 1
     n: int = 8
+    gw_double_precision: int = 0
 
 
 @dataclass(frozen=True)
@@ -161,6 +162,7 @@ def configure_build(work: Path, cfg: BuildConfig) -> None:
         "numerical_potential": cfg.numerical,
         "perform_deltaN": cfg.delta_n,
         "calculate_SIGW": cfg.gw,
+        "GW_DOUBLE_PRECISION": cfg.gw_double_precision,
         "post_inflation": cfg.post,
         "parallel_calculation": cfg.parallel,
     }
@@ -1339,6 +1341,7 @@ def run_release_tier(repo: Path, root: Path) -> tuple[int, int]:
         )
         matrix.run(cfg, RunConfig("leapfrog"))
 
+    matrix.ensure(BuildConfig("release-double-tensors", gw_double_precision=1))
     full = BuildConfig("release-full-numerical")
     for inflation, delta_n, post in itertools.product(
         ("leapfrog", "rk4", "rk45"), repeat=3

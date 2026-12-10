@@ -19,9 +19,13 @@
 #include "parameters.h" // Simulation configuration parameters
 #include "spatial_discretization.h"
 
-// -------------------- Mathematical helpers --------------------
+#if GW_DOUBLE_PRECISION
+using gw_real = double;
+#else
+using gw_real = float;
+#endif
 
-//#define float double // Uncomment to force double precision for float-based arrays
+// -------------------- Mathematical helpers --------------------
 
 // Numerical value of pi.
 const double pi = 2.0 * std::asin(1.0);
@@ -101,14 +105,14 @@ extern std::vector<double> deltaN;
 #if calculate_SIGW
 // Tensor perturbations and their time derivatives, stored as the six
 // components of a symmetric tensor.
-extern std::vector<float> hij[6];
-extern std::vector<float> hijd[6];
+extern std::vector<gw_real> hij[6];
+extern std::vector<gw_real> hijd[6];
 #endif
 
 // Nyquist-frequency plane data required by the FFT layout.
 extern double fnyquist_p[N][2 * N], fdnyquist_p[N][2 * N];
 #if calculate_SIGW
-extern float hijnyquist_p[6][N][2 * N], hijdnyquist_p[6][N][2 * N];
+extern gw_real hijnyquist_p[6][N][2 * N], hijdnyquist_p[6][N][2 * N];
 #endif
 
 #if numerical_potential

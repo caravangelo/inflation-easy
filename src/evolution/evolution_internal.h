@@ -127,10 +127,10 @@ struct FieldRKWorkspace {
     std::vector<double> kf[7];
     std::vector<double> kfd[7];
 #if calculate_SIGW
-    std::vector<float> htmp[6];
-    std::vector<float> hdtmp[6];
-    std::vector<float> kh[7][6];
-    std::vector<float> khd[7][6];
+    std::vector<gw_real> htmp[6];
+    std::vector<gw_real> hdtmp[6];
+    std::vector<gw_real> kh[7][6];
+    std::vector<gw_real> khd[7][6];
 #endif
 
     void ensure_size(size_t site_count);
@@ -299,14 +299,14 @@ void compute_inflation_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
 #if calculate_SIGW
-    const std::vector<float> (&h_state)[6],
-    const std::vector<float> (&hd_state)[6],
+    const std::vector<gw_real> (&h_state)[6],
+    const std::vector<gw_real> (&hd_state)[6],
 #endif
     std::vector<double>& dfdt,
     std::vector<double>& dfddt,
 #if calculate_SIGW
-    std::vector<float> (&dhdt)[6],
-    std::vector<float> (&dhddt)[6],
+    std::vector<gw_real> (&dhdt)[6],
+    std::vector<gw_real> (&dhddt)[6],
 #endif
     double a_state,
     double ad_state,
@@ -319,14 +319,14 @@ void compute_post_inflation_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
 #if calculate_SIGW
-    const std::vector<float> (&h_state)[6],
-    const std::vector<float> (&hd_state)[6],
+    const std::vector<gw_real> (&h_state)[6],
+    const std::vector<gw_real> (&hd_state)[6],
 #endif
     std::vector<double>& dfdt,
     std::vector<double>& dfddt,
 #if calculate_SIGW
-    std::vector<float> (&dhdt)[6],
-    std::vector<float> (&dhddt)[6],
+    std::vector<gw_real> (&dhdt)[6],
+    std::vector<gw_real> (&dhddt)[6],
 #endif
     double a_state,
     double ad_state,

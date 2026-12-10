@@ -14,6 +14,8 @@ The executable reads `params.txt` once at startup and then runs the enabled stag
 
 Compile-time switches in `src/parameters.h` determine which stages and data structures are present. Run-time settings in `params.txt` select physical values, integrators, stopping times, and outputs.
 
+`GW_DOUBLE_PRECISION` selects the precision of GW fields, tensor RK stages, and GW spectra (0 for single, 1 for double).
+
 ## Module responsibilities
 
 - `src/main.cpp` owns startup, input loading, output-directory creation, and stage ordering.
