@@ -21,13 +21,13 @@ std::vector<double> deltaN;
 #endif
 
 #if calculate_SIGW
-std::vector<float> hij[6];
-std::vector<float> hijd[6];
+std::vector<gw_real> hij[6];
+std::vector<gw_real> hijd[6];
 #endif
 
 double fnyquist_p[N][2*N], fdnyquist_p[N][2*N];
 #if calculate_SIGW
-float hijnyquist_p[6][N][2*N], hijdnyquist_p[6][N][2*N];
+gw_real hijnyquist_p[6][N][2*N], hijdnyquist_p[6][N][2*N];
 #endif
 
 double t, t0;

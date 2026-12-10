@@ -12,8 +12,6 @@
 #include <cstdio>
 #include <cmath>
 
-//#define float double // only use this if you want to set everything to double
-
 // Minimal interleaved-complex view used by the in-place transforms.
 template <typename T>
 struct cpx {
@@ -229,7 +227,7 @@ inline void fftrn(T f[], T fnyquist[], int ndims, int size[], int forward) {
 
 // Typed wrappers retained for the call sites inherited from LATTICEEASY.
 
-// FLOAT versions (for GW arrays)
+// Single-precision compatibility wrappers
 inline void fftc1f(float* f, int N, int skip, int forward) {
     fftc1<float>(f,N,skip,forward);
 }

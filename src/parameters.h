@@ -29,6 +29,9 @@
 // 1: compute scalar-induced gravitational waves (SIGWs) during inflation.
 #define calculate_SIGW 1
 
+// Precision of the GW tensor fields: 0 = single (default, halves the tensor memory), 1 = double.
+#define GW_DOUBLE_PRECISION 0
+
 // 1: extend SIGW computation to a post-inflationary phase.
 #define post_inflation 1
 

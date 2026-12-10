@@ -35,7 +35,7 @@ void apply_leapfrog_drift(double step_size) {
 #endif
     for (int comp = 0; comp < 6; ++comp)
         LOOP {
-            hij[comp][idx(i,j,k)] += static_cast<float>(
+            hij[comp][idx(i,j,k)] += static_cast<gw_real>(
                 step_size * hijd[comp][idx(i,j,k)]);
         }
 #endif
@@ -91,14 +91,14 @@ void compute_field_rhs(
     const std::vector<double>& f_state,
     const std::vector<double>& fd_state,
 #if calculate_SIGW
-    const std::vector<float> (&h_state)[6],
-    const std::vector<float> (&hd_state)[6],
+    const std::vector<gw_real> (&h_state)[6],
+    const std::vector<gw_real> (&hd_state)[6],
 #endif
     std::vector<double>& dfdt,
     std::vector<double>& dfddt,
 #if calculate_SIGW
-    std::vector<float> (&dhdt)[6],
-    std::vector<float> (&dhddt)[6],
+    std::vector<gw_real> (&dhdt)[6],
+    std::vector<gw_real> (&dhddt)[6],
 #endif
     double a_state,
     double ad_state,
@@ -166,9 +166,9 @@ void prepare_field_stage_state(
                 sum_h += cs * static_cast<double>(workspace.kh[s][c][id]);
                 sum_hd += cs * static_cast<double>(workspace.khd[s][c][id]);
             }
-            workspace.htmp[c][id] = static_cast<float>(
+            workspace.htmp[c][id] = static_cast<gw_real>(
                 static_cast<double>(hij[c][id]) + h * sum_h);
-            workspace.hdtmp[c][id] = static_cast<float>(
+            workspace.hdtmp[c][id] = static_cast<gw_real>(
                 static_cast<double>(hijd[c][id]) + h * sum_hd);
         }
     }
@@ -256,8 +256,8 @@ void apply_weighted_state_update(
                 sum_h += bs * static_cast<double>(workspace.kh[s][c][id]);
                 sum_hd += bs * static_cast<double>(workspace.khd[s][c][id]);
             }
-            hij[c][id] = static_cast<float>(static_cast<double>(hij[c][id]) + h * sum_h);
-            hijd[c][id] = static_cast<float>(static_cast<double>(hijd[c][id]) + h * sum_hd);
+            hij[c][id] = static_cast<gw_real>(static_cast<double>(hij[c][id]) + h * sum_h);
+            hijd[c][id] = static_cast<gw_real>(static_cast<double>(hijd[c][id]) + h * sum_hd);
         }
     }
 #endif
@@ -402,8 +402,8 @@ bool rk45_step_fields(
                 }
             }
 
-            workspace.htmp[c][id] = static_cast<float>(y5h);
-            workspace.hdtmp[c][id] = static_cast<float>(y5hd);
+            workspace.htmp[c][id] = static_cast<gw_real>(y5h);
+            workspace.hdtmp[c][id] = static_cast<gw_real>(y5hd);
 
             const double sh = rk45_abs_tol + rk45_rel_tol * std::max(
                 std::abs(static_cast<double>(hij[c][id])), std::abs(y5h));

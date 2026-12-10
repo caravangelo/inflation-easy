@@ -81,6 +81,7 @@ Two default examples are supported:
  $$V(\phi) = V_0 \left(1 - \frac{1-n_s}{2}\frac{\phi^2}{2 M_{\rm Pl}^2}\right).$$  
    
 Switch between these via the compile-time `numerical_potential` flag in `parameters.h` (requires recompilation).
+Set `GW_DOUBLE_PRECISION` in the same header to `1` for double-precision GW tensor fields or leave it at `0` for single precision.
 To keep run-time values consistent with the selected potential mode, use the matching preset:
 
 - Example A (Numerical): `params.numerical.txt`

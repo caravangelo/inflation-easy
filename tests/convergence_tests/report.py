@@ -9,6 +9,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 
 
@@ -142,9 +143,191 @@ def report(csv_path, output):
     print("\n".join(results))
 
 
+def report_extended(directory, output):
+    """Check the three experiments, recording diagnostics even on a failed order."""
+    methods = ("leapfrog", "RK4", "RK45")
+    stencils = (2, 4, 6)
+    colors = ("#176491", "#ae4e1b", "#197457")
+    sizes = np.array([16, 32, 64, 128])
+    steps = np.array([8, 10, 12, 16, 24, 32])
+    results, failures = [], []
+    with (directory / "extended.csv").open() as stream:
+        samples = {}
+        for row in csv.DictReader(stream):
+            key = (row["case"], row["study"], int(row["N"]), int(row["stencil"]),
+                   row["method"], int(row["count"]))
+            if key in samples:
+                raise ValueError(f"Duplicate measurement {key}")
+            samples[key] = row
+
+    def state(row):
+        return np.array([float(row["field"]), float(row["velocity"]) / math.pi])
+
+    def residual(row):
+        return np.linalg.norm(state(row) - [float(row["ref"]), float(row["ref_velocity"])/math.pi])
+
+    def require(condition, message):
+        if not condition:
+            failures.append(message)
+
+    def check(label, error, order, target):
+        results.append(f"{label}: {order:.6f} (expected {target})")
+        require(np.all(np.isfinite(error)) and np.all(error > 0) and np.all(np.diff(error) < 0)
+                and abs(order-target) <= 0.2, f"{label}: order {order}, errors {error}")
+
+    def sensitivity(label, full, repeat):
+        change = np.max(np.abs(repeat/full - 1))
+        results.append(f"{label} maximum step sensitivity: {change:.6%}")
+        require(change <= 0.001, f"{label}: spatial error changed by {change:.4%}")
+
+    def self_orders(label, values, target):
+        diffs = np.abs(np.diff(values, axis=0))
+        errors = np.column_stack((diffs, np.linalg.norm(diffs, axis=1)))
+        orders = np.log2(errors[:-1] / errors[1:])
+        for col, quantity in enumerate(("field", "velocity", "norm")):
+            results.append(f"{label} {quantity} successive orders: " +
+                           ", ".join(f"{p:.6f}" for p in orders[:, col]))
+            check(f"{label} {quantity} finest triple", errors[:, col], orders[-1, col], target)
+        return errors[:, -1]
+
+    plt.rcParams.update({"font.size": 8, "axes.titlesize": 8.5, "legend.fontsize": 7.5})
+    fig, axes = plt.subplots(3, 2, figsize=(5.4, 5.5), layout="constrained")
+    plotted = []
+
+    def trace(row, col, label, x, y, color, order, marker="o", guide=True):
+        plotted.extend((row, label, h, e) for h, e in zip(x, y))
+        # Plot finest first so the expected-order guide follows the manuscript anchor.
+        indices = np.argsort(x)
+        x, y = x[indices], y[indices]
+        ax = axes[row, col]
+        ax.loglog(x, y, color=color, marker=marker, mfc="none", mew=0.9, ms=5, lw=1.0)
+        if guide:
+            ax.loglog(x, 3 * y[0] * (x / x[0])**order, "--", color=color, lw=0.9)
+
+    with (directory / "crossings.csv").open() as stream:
+        patches = {}
+        for r in csv.DictReader(stream):
+            patches.setdefault((r["method"], float(r["dN"])), []).append(r)
+    for method, p, color in zip(methods, (2, 4, 4), colors):
+        h = 1 / np.array([16, 24, 32, 48, 64, 96])
+        errors = []
+        raw_errors = []
+        for step in h:
+            rows = patches[method, step]
+            if sorted(int(r["site"]) for r in rows) != list(range(512)):
+                raise ValueError(f"Missing or duplicate patch for {method} at {step}")
+            raw = np.array([[float(r[key]) for key in ("N_local", "N_exact")] for r in rows])
+            centered = np.array([[float(r[key]) for key in ("zeta", "zeta_exact")] for r in rows])
+            require(np.allclose(raw-raw.mean(axis=0), centered, rtol=0, atol=1e-14),
+                    f"Inconsistent mean subtraction for {method} at {step}")
+            raw_errors.append(np.sqrt(np.mean(np.diff(raw, axis=1)**2)))
+            errors.append(np.sqrt(np.mean(np.diff(centered, axis=1)**2)))
+        for quantity, e in (("N", raw_errors), ("zeta", errors)):
+            check(f"A {method} {quantity}", np.array(e), np.polyfit(np.log(h), np.log(e), 1)[0], p)
+        trace(0, 0, method, h, np.array(errors), color, p)
+
+    counts = np.array([8, 16, 32, 64, 128, 256])
+    for method, target, color in zip(methods, (2, 4, 5), colors):
+        rows = [samples["B", "time", 64, 2, method, count] for count in counts]
+        errors = self_orders(f"B time {method}", [state(r) for r in rows], target)
+        trace(1, 0, method, 0.25/counts[:-1], errors, color, target)
+    coupled_sizes = np.array([32, 64, 128, 256])
+    harmonic = samples["B", "space", 256, 6, "RK45", 64]
+    ratios = [abs(float(harmonic[key])/float(harmonic["A1"])) for key in ("A2", "A3")]
+    results.append(f"B field harmonics |A2/A1|, |A3/A1|: {ratios[0]:.8f}, {ratios[1]:.8f}")
+    require(min(ratios) >= 1e-3, "Generated harmonics below 0.001 of fundamental")
+    for p, color in zip(stencils, colors):
+        def spatial_states(count):
+            return np.array([state(samples["B", "space", n, p, "RK45", count]) for n in coupled_sizes])
+        fine = self_orders(f"B space stencil {p}", spatial_states(64), p)
+        sensitivity(f"B stencil {p}", fine, np.linalg.norm(np.diff(spatial_states(32), axis=0), axis=1))
+        trace(1, 1, f"stencil {p}", 10/coupled_sizes[:-1], fine, color, p)
+
+    for method, target, color in zip(methods, (2, 4, 5), colors):
+        for n in (64, 128):
+            y = np.array([residual(samples["C", "time", n, 2, method, s]) for s in steps])
+            check(f"C double {method} {n}^3", y, np.polyfit(np.log(0.25/steps), np.log(y), 1)[0], target)
+            trace(2, 0, f"{method} {n}^3", 0.25/steps, y, color, target,
+                  marker="o" if n == 64 else "+", guide=(n == 64))
+            if n == 64:
+                native = np.array([residual(samples["C-native", "time", n, 2, method, s]) for s in steps])
+                native_order = np.polyfit(np.log(0.25/steps), np.log(native), 1)[0]
+                results.append(f"C native {method} 64^3 apparent slope: {native_order:.6f}, "
+                               f"finest absolute error {native[-1]:.6e}")
+                if method == "leapfrog":
+                    check("C native leapfrog", native, native_order, target)
+                else:
+                    # Only coarse steps lie above the native single-precision floor.
+                    coarse = np.array([1, 2, 4] if method == "RK4" else [1, 2])
+                    coarse_y = np.array([residual(samples["C-native", "time", n, 2, method, s]) for s in coarse])
+                    slope = np.polyfit(np.log(0.25/coarse), np.log(coarse_y), 1)[0]
+                    check(f"C native {method} coarse {coarse.tolist()}", coarse_y, slope, target)
+                # Roundoff allowance relative to the 1e-3 initial amplitude.
+                require(np.all(native <= y + 16 * np.finfo(np.float32).eps * 0.001), f"C native {method}: {native}")
+    for p, color in zip(stencils, colors):
+        y, repeat = [np.array([residual(samples["C", "space", n, p, "RK45", s]) for n in sizes])
+                     for s in (32, 16)]
+        check(f"C double stencil {p}", y, np.log2(y[-2]/y[-1]), p)
+        sensitivity(f"C stencil {p}", y, repeat)
+        native = np.array([residual(samples["C-native", "space", n, p, "RK45", 32]) for n in sizes])
+        native_orders = np.log2(native[:-1]/native[1:])
+        results.append(f"C native stencil {p} successive orders: " +
+                       ", ".join(f"{order:.6f}" for order in native_orders))
+        # Compare absolute accuracy even when the finest sixth-order residual
+        # reaches float roundoff. Stencil cancellation grows as dx^-2.
+        eps_h = np.finfo(np.float32).eps * 0.001
+        allowance = 16 * eps_h * (1 + (sizes/(10 * math.pi))**2)
+        require(np.all(np.abs(native-y) <= allowance), f"C native stencil {p}: {native}")
+        if p in (2, 4):
+            check(f"C native stencil {p} finest pair", native, native_orders[-1], p)
+        else:
+            check("C native stencil 6 (32 to 64)", native[:-1], native_orders[1], p)
+        trace(2, 1, f"stencil {p}", 10/sizes, y, color, p)
+
+    axes[0, 0].set(title=r"$\delta N$: time refinement", xlabel=r"Step $\Delta N$", ylabel=r"Error of $\zeta$")
+    axes[1, 0].set(title="Mode coupling: time refinement", xlabel=r"Time step $\Delta\tilde\tau$", ylabel="Self-convergence error")
+    axes[1, 1].set(title="Mode coupling: space refinement", xlabel=r"Lattice spacing $\Delta\tilde x$", ylabel="Self-convergence error")
+    axes[2, 0].set(title="Tensor modes: time refinement", xlabel=r"Time step $\Delta\tilde\tau$", ylabel=r"Error $E$ of $h$")
+    axes[2, 1].set(title="Tensor modes: space refinement", xlabel=r"Lattice spacing $\Delta\tilde x$", ylabel=r"Error $E$ of $h$")
+    axes[0, 0].set_xticks([1/96, 1/48, 1/24, 1/16], ["1/96", "1/48", "1/24", "1/16"])
+    axes[1, 0].set_xticks([0.25/128, 0.25/32, 0.25/8], ["0.002", "0.0078", "0.0313"])
+    axes[2, 0].set_xticks([0.25/32, 0.25/16, 0.25/8], ["0.0078", "0.0156", "0.0313"])
+    axes[1, 1].set_xticks([10/128, 10/64, 10/32], ["0.078", "0.156", "0.313"])
+    axes[2, 1].set_xticks([10/128, 10/64, 10/32, 10/16], ["0.078", "0.156", "0.313", "0.625"])
+    for ax in axes.flat:
+        ax.tick_params(axis="x", which="minor", labelbottom=False)
+        ax.grid(which="major", alpha=0.22)
+
+    legend = axes[0, 1]
+    legend.axis("off")
+    labels = ("Leapfrog / second-order stencil", "RK4 / fourth-order stencil", "RK45 / sixth-order stencil")
+    handles = [Line2D([], [], color=color, lw=1.2, label=label) for color, label in zip(colors, labels)]
+    handles.extend([
+        Line2D([], [], color="0.3", ls="none", marker="o", mfc="none", ms=5, label=r"$64^3$ lattice (time refinement)"),
+        Line2D([], [], color="0.3", ls="none", marker="+", ms=5, label=r"$128^3$ lattice (tensor modes)"),
+        Line2D([], [], color="0.3", ls="--", lw=0.9, label="Expected order"),
+    ])
+    legend.legend(handles=handles, loc="center", frameon=False, fontsize=7.5)
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "extended_errors.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["case", "series", "step", "absolute_error"])
+        writer.writerows(("ABC"[panel], label, h, e) for panel, label, h, e in plotted)
+    for fmt in ("pdf", "png"):
+        fig.savefig(output / f"convergence_extended.{fmt}", dpi=180)
+    plt.close(fig)
+    (output / "orders.txt").write_text("\n".join(results + ["FAIL " + msg for msg in failures]) + "\n")
+    print("\n".join(results))
+    if failures:
+        raise ValueError("\n".join(failures))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    report(args.csv, args.output)
+    if args.csv.name == "extended.csv":
+        report_extended(args.csv.parent, args.output)
+    else:
+        report(args.csv, args.output)
